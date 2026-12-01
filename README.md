@@ -1,4 +1,4 @@
-﻿# Understanding Adam — revised controlled investigation
+# Understanding Adam — revised controlled investigation
 
 Native C++17 experiments, mathematical analysis and a 12–15-page IEEE Conference report. Repository: https://github.com/darioXxx32/Proyect-Adam.
 
@@ -9,7 +9,7 @@ Native C++17 experiments, mathematical analysis and a 12–15-page IEEE Conferen
 - [C++ implementation and reproducibility ZIP](docs/final/implementation_cpp.zip).
 - [English ten-minute talk](documentacion/presentacion_10min.pdf), [complete deck](documentacion/presentacion.pdf), [speaker notes](documentacion/notas.pdf), and [slide source ZIP](documentacion/presentacion_final_fuentes.zip).
 - [Response to scientific review](docs/final/RESPONSE_TO_REVIEW.md) and [requirements audit](docs/final/COMPLIANCE_CHECK.md).
-- [Overleaf workspace](https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb).
+- [Overleaf workspace](https://www.overleaf.com/project/6b0e358174aceaa60f4acd9f/share#88798fd491e8f4ee8afaa3ebbf44a7cc6f971f62ddbb84f1).
 
 ## What changed after review
 
