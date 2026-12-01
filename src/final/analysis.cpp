@@ -172,7 +172,7 @@ void summaries(const Rows& comparison,const Rows& ablation,const Rows& improveme
     table("rates.tex","lrrrrr",rates);table("deterministic.tex","llrrrrr",deterministic);table("noise.tex","llrrrr",noisy);
     Table bias={{"Objective","Variant","Median updates","Median $f$"}};
     for(const auto& f:functions)for(const std::string m:{"Adam","AdamNoBias"}) {
-        auto rows=select(ablation,f,0,m);bias.push_back({names.at(f),m,tex(median(values(rows,"final_iter"))),tex(median(values(rows,"objective")))});
+        auto rows=select(ablation,f,0,m);bias.push_back({names.at(f),m,plain(median(values(rows,"final_iter")),8),tex(median(values(rows,"objective")))});
     }
     table("ablation.tex","llrr",bias);
     Table schedule={{"Objective","Constant median","Cosine median","Paired wins","Median paired ratio"}},tails={{"Objective","Configuration","Mean $f$","Maximum $f$"}};

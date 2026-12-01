@@ -1,0 +1,3 @@
+legacy_4_point_correlation=1
+new_tuning_correlation=-0.038308529139889365
+new_evaluation_correlation=-0.0015506336960201714

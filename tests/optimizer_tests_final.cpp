@@ -36,7 +36,7 @@ int main() {
             auto method=static_cast<Method>(mi); Optimizer o(method,1,.1);
             std::vector<double> x={2},g={2}; o.step(x,g);
             double expected=2-.2/(2+1e-8);
-            if(method==MOMENTUM) expected=1.8;
+            if(method==MOMENTUM || method==SGD) expected=1.8;
             if(method==AMSGRAD || method==ADAM_NO_BIAS) expected=2-.02/(std::sqrt(.004)+1e-8);
             if(method==RMSPROP) expected=2-.2/(std::sqrt(.004)+1e-8);
             check(near(x[0],expected),"first update");
@@ -45,7 +45,7 @@ int main() {
             rejects([&]{o.step(x,g);}); check(x==old,"rejected input mutated parameters");
             g={1,2}; rejects([&]{o.step(x,g);});
             g={std::numeric_limits<double>::max()};
-            if(method!=MOMENTUM) { rejects([&]{o.step(x,g);}); check(x==old,"overflow commit"); }
+            if(method!=MOMENTUM && method!=SGD) { rejects([&]{o.step(x,g);}); check(x==old,"overflow commit"); }
         }
         Optimizer a(ADAM,1,.1); std::vector<double> x={2},g={2}; a.step(x,g); a.step(x,g);
         check(near(a.first_moment()[0],.38) && near(a.second_moment()[0],.007996),"two-step moments");

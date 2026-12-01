@@ -7,7 +7,7 @@
 namespace final_adam {
 const char* method_name(Method method) {
     static const char* names[]={"Adam","Momentum","AMSGrad","AdaGrad",
-        "RMSProp","AdamNoBias","AdamL2","AdamW","AdamCosine"};
+        "RMSProp","AdamNoBias","AdamL2","AdamW","AdamCosine","SGD"};
     return method>=0 && method<OPT_COUNT ? names[method] : "invalid";
 }
 Optimizer::Optimizer(Method method,std::size_t n,double lr,double b1,double b2,
@@ -47,7 +47,9 @@ void Optimizer::step(std::vector<double>& x,const std::vector<double>& gradient)
         const double gi=gradient[i]+(method_==ADAM_L2 ? decay_*x[i] : 0);
         double update=0;
         if(!std::isfinite(gi)) throw std::overflow_error("regularized gradient");
-        if(method_==MOMENTUM) {
+        if(method_==SGD) {
+            update=rate*gi;
+        } else if(method_==MOMENTUM) {
             m_[i]=beta1_*m_[i]+gi; update=rate*m_[i];
         } else {
             const double square=gi*gi;

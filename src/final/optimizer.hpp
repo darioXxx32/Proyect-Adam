@@ -4,7 +4,7 @@
 
 namespace final_adam {
 enum Method { ADAM, MOMENTUM, AMSGRAD, ADAGRAD, RMSPROP, ADAM_NO_BIAS,
-              ADAM_L2, ADAMW, ADAM_COSINE, OPT_COUNT };
+              ADAM_L2, ADAMW, ADAM_COSINE, SGD, OPT_COUNT };
 const char* method_name(Method method);
 class Optimizer {
 public:

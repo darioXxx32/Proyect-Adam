@@ -1,0 +1,16 @@
+{
+    "cpu":  {
+                "Name":  "12th Gen Intel(R) Core(TM) i7-1255U",
+                "NumberOfCores":  10,
+                "NumberOfLogicalProcessors":  12,
+                "MaxClockSpeed":  1700
+            },
+    "ram_bytes":  8245342208,
+    "os":  {
+               "Caption":  "Microsoft Windows 11 Pro",
+               "Version":  "10.0.26200"
+           },
+    "compiler":  "g++.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r8) 13.2.0",
+    "build":  "CMake Release; -O3 -DNDEBUG; single thread; no affinity pinning; shared machine",
+    "timer":  "steady_clock; 50 warmups; 1000 updates; 11 randomized repeats; seed 8675309"
+}

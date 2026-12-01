@@ -1,0 +1,1 @@
+{"language":"C++17","python_used":false,"optimization_runs":24512,"timing_batches":330,"evaluation_clusters_per_primary_setting":8,"points_per_cluster":8,"verified":true,"counts":{"beta_test":768,"beta_tune":1440,"geometry_test":1728,"geometry_tune":4320,"noise_test":256,"noise_tune":1056,"primary_test":2688,"primary_tune":11088,"schedule_test":640,"schedule_tune":528}}

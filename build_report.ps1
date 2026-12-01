@@ -36,6 +36,7 @@ try {
     Invoke-Checked -Tool 'cmake' -Arguments @('--build','build-final')
     Invoke-Checked -Tool 'ctest' -Arguments @('--test-dir','build-final','--output-on-failure')
     Invoke-Checked -Tool (Join-Path $PSScriptRoot 'build-final/analyze_results.exe') -Arguments @()
+    Invoke-Checked -Tool (Join-Path $PSScriptRoot 'build-final/AdamRevision.exe') -Arguments @('--analyze')
 
     $final = Join-Path $PSScriptRoot 'docs/final'
     $qa = Join-Path $final 'qa'
@@ -60,6 +61,7 @@ try {
     $overleaf = New-Archive -Path (Join-Path $final 'overleaf_final.zip')
     try {
         Add-ZipFile $overleaf (Join-Path $final 'report_final.tex') 'report_final.tex'
+        Add-ZipFile $overleaf (Join-Path $final 'revision_body.tex') 'revision_body.tex'
         $classPath = (& kpsewhich IEEEtran.cls).Trim()
         if (-not (Test-Path -LiteralPath $classPath)) { throw 'IEEEtran class not found' }
         Add-ZipFile $overleaf $classPath 'IEEEtran.cls'
@@ -74,10 +76,10 @@ try {
 
     $source = New-Archive -Path (Join-Path $final 'implementation_cpp.zip')
     try {
-        foreach ($name in @('CMakeLists.txt','README.md','build_report.ps1','tests/optimizer_tests_final.cpp','docs/final/report_final.tex','docs/final/README.md','docs/final/LANGUAGE_AUDIT.md','docs/final/COMPLIANCE_CHECK.md','results/cpp/verification.json','results/cpp/RESULTADOS.md')) {
+        foreach ($name in @('CMakeLists.txt','README.md','build_report.ps1','verify_external_reference.ps1','tests/optimizer_tests_final.cpp','tests/revision_tests.cpp','tests/external_reference.cpp','docs/final/report_final.tex','docs/final/revision_body.tex','docs/final/README.md','docs/final/LANGUAGE_AUDIT.md','docs/final/COMPLIANCE_CHECK.md','docs/final/RESPONSE_TO_REVIEW.md','results/cpp/verification.json','results/cpp/RESULTADOS.md')) {
             Add-ZipFile $source (Join-Path $PSScriptRoot $name) $name
         }
-        foreach ($folder in @('src/final','results/cpp','results/c11','docs/final/figures','docs/final/tables')) {
+        foreach ($folder in @('src/final','results/cpp','results/c11','results/revision','docs/final/figures','docs/final/tables')) {
             Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot $folder) -File | Where-Object {
                 ($folder -ne 'results/cpp' -and $folder -ne 'results/c11') -or $_.Extension -eq '.csv'
             } | ForEach-Object { Add-ZipFile $source $_.FullName "$folder/$($_.Name)" }
@@ -95,7 +97,9 @@ try {
         report='report_final.pdf'; pages=$pages; format='IEEEtran conference, 10pt, two columns';
         analysis_language='C++17'; statistical_analysis='native C++17'; figure_renderer='native C++ vector PDF';
         python_required=$false; python_files_in_delivery=0; numerical_tests_passed=$true; result_verification_passed=$true;
-        optimization_runs=1985; timing_batches=175; vector_figures=7; generated_table_files=7;
+        optimization_runs=24512; timing_batches=330; historical_optimization_runs=1985;
+        vector_figures=@(Get-ChildItem -LiteralPath (Join-Path $final 'figures') -Filter '*.pdf').Count;
+        generated_table_files=@(Get-ChildItem -LiteralPath (Join-Path $final 'tables') -Filter '*.tex').Count;
         undefined_references=$false; overfull_boxes=$false; all_pages_rendered=$true;
         pdf_sha256=(Get-FileHash -LiteralPath (Join-Path $final 'report_final.pdf') -Algorithm SHA256).Hash.ToLower();
         github_repository='https://github.com/darioXxx32/Proyect-Adam';

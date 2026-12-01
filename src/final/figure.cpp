@@ -58,10 +58,10 @@ std::pair<double,double> Plot::position(double a,double b) const {
 }
 void Plot::axes(const std::string& title,const std::string& xlabel,const std::string& ylabel) const {
     pdf.rectangle(x,y,width,height);
-    pdf.text(x,y+height+15,title,11);
-    pdf.text(x+width*.30,y-30,xlabel,9);
+    pdf.text(x,y+height+15,title,13);
+    pdf.text(x+width*.20,y-30,xlabel,11);
     // Horizontal label above each panel avoids tiny rotated text in the report.
-    pdf.text(x,y+height+3,ylabel,8,"0.3 0.3 0.3");
+    pdf.text(x,y+height+3,ylabel,10,"0.3 0.3 0.3");
     auto ticks=[&](double lo,double hi,bool log,bool horizontal) {
         std::vector<double> values;
         if(log) {
@@ -72,8 +72,8 @@ void Plot::axes(const std::string& title,const std::string& xlabel,const std::st
         } else for(int i=0;i<=4;++i)values.push_back(lo+(hi-lo)*i/4);
         for(double value:values) {
             auto p=position(horizontal?value:xmin,horizontal?ymin:value);
-            if(horizontal) {pdf.line(p.first,y,p.first,y+height,"0.88 0.88 0.88",.3);pdf.text(p.first-9,y-13,tick(value,log),8);}
-            else {pdf.line(x,p.second,x+width,p.second,"0.88 0.88 0.88",.3);pdf.text(x-40,p.second-3,tick(value,log),8);}
+            if(horizontal) {pdf.line(p.first,y,p.first,y+height,"0.88 0.88 0.88",.3);pdf.text(p.first-9,y-13,tick(value,log),10);}
+            else {pdf.line(x,p.second,x+width,p.second,"0.88 0.88 0.88",.3);pdf.text(x-40,p.second-3,tick(value,log),10);}
         }
     };
     if(!categorical)ticks(xmin,xmax,logx,true);
