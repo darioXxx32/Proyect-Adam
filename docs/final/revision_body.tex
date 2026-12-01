@@ -1,0 +1,294 @@
+\section{Implementation and Numerical Validation}
+\subsection{Native C++17 Pipeline}
+The optimizer, experiment driver, descriptive and inferential statistics, and vector-PDF figures are implemented in C++17. No Python interpreter, numerical package, or plotting script is used. The common \texttt{Optimizer} class receives a supplied gradient and commits a proposed parameter vector after checking every coordinate. Objective evaluation, sampling, stopping, search, projection, and logging belong to the driver. This separation makes the methods share the same derivatives and prevents a comparison from accidentally changing the objective.
+
+The primary revision executable is \texttt{AdamRevision}; \texttt{AdamAnalysis} reproduces the historical study. Both link the same optimizer library. Historical CSVs remain in \texttt{results/cpp/}, while revised measurements and statistical outputs are in \texttt{results/revision/}. The distinction is substantive: old endpoints cannot be relabeled as observations from the corrected sampler. Generated tables with the prefix \texttt{revision\_} and the new figures are produced by \texttt{AdamRevision --analyze}. The historical analyzer continues to check the earlier files independently.
+
+The implementation uses double precision and preallocated vectors. Bias-correction powers are evaluated once per update. Invalid dimensions, non-finite gradients, and invalid hyperparameters are rejected. Proposed parameters are committed atomically, but moment buffers can already have changed when overflow is detected; a failed optimizer must therefore be discarded or reset. Allocation and configuration failures are program errors, not optimization outcomes. A numerically failed candidate receives a declared tuning penalty rather than a convergence label.
+
+\subsection{Tests and External Convention Audit}
+Tests check first steps, two-step moments, reset behavior, rejected inputs, overflow handling, AdamW's zero-gradient closed form, AMSGrad's nondecreasing maximum, and cosine endpoints. Finite differences check all analytic gradients. Additional tests verify Latin-hypercube strata, deterministic sampling, known exact sign probabilities, Holm adjustment, a constant-data clustered bootstrap, and the new SGD transition. The rotated quadratics have separate finite-difference and orthogonality checks in dimensions 2, 10, and 100.
+
+An independent long-double implementation of the published Adam recurrence is compared with the production optimizer for 1,000 varying-gradient updates. This is a separate calculation, not third-party certification. A further optional C++ test compiles the actual unmodified tiny-dnn optimizer header at commit \texttt{c0f576f} (full hash in the artifact) \cite{tinydnn}. AdaGrad agrees exactly in the saved 1,000-step, three-coordinate test. Tiny-dnn's Adam instead places epsilon inside the square root. Its output agrees with its own long-double definition within $1.06\times10^{-15}$; the terminal difference from our Adam is $3.62\times10^{-9}$ on that supplied sequence. This verifies a convention difference rather than asserting that two different formulas are identical. Near-zero gradients can amplify that difference.
+
+An author-side replay reexecutes 138 saved endpoints, including rotated 1000-dimensional cases, and checks terminal values and update counts against the CSVs. All five automated test groups pass. These are local reproduction checks, not independent third-party validation.
+
+The external test is optional and downloads no dependencies during the normal build. Its pinned repository, compilation command, precision, inputs, and numerical output are documented with the artifacts. The project does not claim parity with every framework's Adam, RMSProp, or AMSGrad implementation. The numerical convention must be compared before a library is accepted as a reference.
+
+\section{Correcting the Experimental Design}
+\subsection{The Original Sampling Defect}
+The preceding report used a 32-bit linear congruential generator with seeds $s_i=12345+7919i$ and the recurrence $s\leftarrow1664525s+1013904223$ modulo $2^{32}$. Reconstructing its four tuning starts yields approximately $(-4.796,-4.835)$, $(-4.106,-2.003)$, $(-3.415,0.828)$, and $(-2.725,3.659)$. Their coordinate correlation is 1 to displayed precision, and every first coordinate is negative. Reproducibility of a generator did not make this a representative geometric design. In particular, the tuning set sampled only a narrow portion of the Rosenbrock and Rastrigin landscapes.
+
+The revision uses \texttt{std::mt19937} and randomized Latin hypercube sampling (LHS). Each coordinate contains one jittered point in every stratum within a replicate; independent coordinate permutations break the prior line structure. The uniform mapping is explicitly $(r+0.5)/2^{32}$, with rejection-based bounded integer sampling and Fisher--Yates permutations, so the procedure does not depend on the library's distribution implementation. Training uses three independent replicates of eight points, and evaluation uses eight independent replicates of eight points. Thus there are 24 tuning and 64 evaluation starts per primary setting.
+
+Coordinates lie in $[-5,5]$, or $[-2,2]$ for Rosenbrock. Replicate $r$ uses seed $172900+10007r+101d$ for tuning and $982451653+10007r+101d$ for evaluation. These are separate streams, not a second search on evaluation points. For the two-dimensional design, the aggregate tuning correlation becomes $-0.03831$ and the evaluation correlation $-0.001551$. Both signs of the first coordinate are covered. These checks diagnose the specific prior failure; low sample correlation alone is not proof of independence or universal coverage.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.8\textwidth]{revision_sampling.pdf}
+\caption{The original four tuning points and the corrected 24-point design. Evaluation points use separate seeds. LHS points within a replicate are dependent by construction; inferential resampling respects replicate boundaries.}
+\label{fig:sampling}
+\end{figure*}
+
+\subsection{Problems and Supplied Gradients}
+The main suite contains $\sum_i x_i^2$ in dimensions 2 and 10; the two-dimensional Rosenbrock function $(1-x)^2+100(y-x^2)^2$; Rastrigin, $\sum_i[x_i^2+10(1-\cos(2\pi x_i))]$; and $x^2+1000y^2$. Their known minimizers are respectively zero, $(1,1)$ for Rosenbrock, and zero for the remaining functions. Rastrigin has many local minima, so gradient stationarity must be distinguished from reaching a global-value threshold. Both quadratic types are additionally evaluated with independent coordinate-wise additive noise of standard deviation $0.1$.
+
+Noise uses $\zeta_j=\sqrt{3}\sigma(2U_j-1)$, a centered uniform perturbation. The true objective and gradient norm are reevaluated without noise at every logged endpoint. A noise stream uses seed $314159265+104729i+13d$, where evaluation ID is $i$ and tuning uses $10000+i$. Methods on a paired instance consume the same perturbation at the same update index. Their true gradients differ because their parameters follow different trajectories. Reusing the instances creates a paired comparison; it does not create independent observations for each method or each candidate rate.
+
+Analytic objectives are useful here because a terminal error, a global solution, and a derivative can be checked without a fitted statistical model. They represent least-squares-like curvature, coupled valleys, and multimodal objectives, but the experiment is not a neural-network benchmark. No application dataset is claimed. A real learning task is excluded deliberately to isolate exposure, geometry, and noise; consequently the paper makes no claim about classification accuracy, generalization, or practical training superiority. A future application study would need its own train/validation/test split, minibatch protocol, and time-to-target definition.
+
+\subsection{Search Budget and Selection Rule}
+The primary rate grid is expanded to
+\begin{equation}
+\mathcal A=\{10^{-4},5\!\cdot\!10^{-4},10^{-3},0.005,0.01,
+0.05,0.1,0.2,0.5,1,2\}.
+\end{equation}
+For each method and setting, the selected rate minimizes the mean of $\log(1+\max(0,f_T))$ over the 24 tuning points. A failed run has score $10^6$; exact ties select the smaller rate. The complete candidate results are retained, and the analyzer recomputes the selected minimizer. Evaluation points never choose the rate. Constant Adam and cosine Adam receive independent searches when compared as tuned algorithms; derived equal-exposure controls do not receive extra tuning.
+
+All primary methods receive eleven candidates and the same maximum update cap. This equalizes a declared search budget, not the adequacy of each search space. A boundary optimum is recorded in \texttt{search\_boundaries.csv}. For example, AdaGrad still selects the upper limit on some deterministic functions, and Momentum selects the lower limit on Rosenbrock. These endpoints remain unresolved search limitations. The widened grid resolves the particular omission of rates above 0.1 but does not establish that an algorithm's globally best configuration was found.
+
+\begin{table}[t]
+\caption{Declared optimizer configurations. Epsilon is $10^{-8}$ outside the square root unless otherwise stated. All primary rates come from $\mathcal A$.}
+\label{tab:hyperparameters}\centering\small
+\begin{tabular}{lccc}\toprule
+Method & $\beta_1$ & $\beta_2$ & Convention\\\midrule
+SGD & -- & -- & current gradient\\
+Momentum & 0.9 & -- & unscaled velocity\\
+AdaGrad & -- & -- & cumulative squares\\
+RMSProp & -- & 0.9 & uncentered, no momentum\\
+Adam & 0.9 & 0.999 & corrected moments\\
+AMSGrad & 0.9 & 0.999 & raw maximum, no correction\\
+Adam + cosine & 0.9 & 0.999 & floor $0.01\alpha_0$\\\bottomrule
+\end{tabular}
+\end{table}
+
+The main budget is 20,000 accepted updates. Deterministic runs may stop when the true gradient norm is below $10^{-6}$; noisy runs always use the cap. A global-value success means $f_T<10^{-8}$ on these nonnegative functions. These criteria can disagree: an endpoint can be close in value while its gradient remains above tolerance. The selection score is not an iteration-count objective, so a favorable terminal loss does not imply faster time to a target.
+
+\subsection{Run Accounting and Statistical Units}
+The revised optimization file contains 24,512 rows: 11,088 primary tuning runs and 2,688 primary evaluation runs; 528 schedule tuning runs and 640 schedule evaluation runs; 1,440 beta-sensitivity tuning runs and 768 beta evaluations; 4,320 geometry tuning runs and 1,728 geometry evaluations; and 1,056 additional-noise tuning runs and 256 evaluations. Timing consists of another 330 batches. RMSProp cycle traces are diagnostics with their own explicitly documented steps.
+
+These are workload counts, not 24,512 independent samples. The main evaluation unit is a start/noise pair, with eight points nested in each independent LHS replicate. Common seeds across methods and related functions also induce pairing. Inference is performed separately by objective; results from the two noisy quadratics are not pooled into a single success percentage. The historical 1,985-run study remains available as an audited previous version, not as extra independent support for the new statistics.
+
+\section{Expanded Comparison of Optimizers}
+\subsection{Corrected Held-Out Results}
+Table~\ref{tab:primary} gives the complete primary comparison, including plain SGD. Rates and empirical outcomes change when sampling and search change. Adam reaches stationarity and the global-value threshold on all 64 starts of each deterministic quadratic and Rosenbrock. Its Rosenbrock median loss is $7.82\times10^{-13}$ at rate 2. This is an observation under the selected configuration, not permission to transfer that nominal rate to another objective or framework.
+
+\begin{table*}[t]
+\caption{Corrected primary evaluation: 64 starts per row, independent of 24 tuning starts. S counts endpoints with $\|\nabla f\|<10^{-6}$; G counts endpoints with $f<10^{-8}$. Noisy settings have $\sigma=0.1$.}
+\label{tab:primary}\centering\small
+\input{tables/revision_primary.tex}
+\end{table*}
+
+The corrected Rosenbrock outcome also demonstrates why the previous ranking is not portable. Momentum now selects $10^{-4}$ and has median loss $1.06\times10^{-8}$, with no stationary endpoints and 31 global-value successes. AdaGrad's wider search selects 1, giving 29 stationary endpoints and 50 global-value successes. Previously its search stopped at 0.1. These changes cannot be attributed to a single cause, because the sampling design and rate grid were both corrected. They show sensitivity to the evaluation protocol rather than an intrinsic change in the algorithms.
+
+On Rastrigin, Adam is stationary in 55 of 64 runs but reaches the global-value threshold in none; median loss is 15.919. Momentum has one global-value success, while all its endpoints satisfy the gradient criterion. Such finite counts do not establish that one method globally solves Rastrigin. Each method usually selects a local basin, and both the number of stationary endpoints and the selected rate are conditional on the search. Presenting a small gradient as a solved global problem would be incorrect.
+
+Plain SGD is particularly informative on an isotropic quadratic: at rate 0.5, $x\leftarrow x-0.5(2x)=0$ in exact arithmetic. It reaches zero in the recorded data. An adaptive method should not be expected to outperform an exactly matched problem-specific step. This example provides a mechanistic baseline and prevents complexity or sophistication from being mistaken for universal numerical superiority.
+
+\subsection{Persistent Noise}
+Noise changes the appropriate terminal scale. On the noisy isotropic quadratic, Adam's median is $1.99\times10^{-5}$, compared with $1.42\times10^{-6}$ for tuned SGD. On the condition-1000 quadratic the medians are $9.71\times10^{-6}$ and $2.93\times10^{-6}$. These are endpoint comparisons at a fixed budget, with a finite rate search and fixed moment coefficients. They do not compare real minibatch throughput or establish a general preference for SGD.
+
+The common primary grid selects $\alpha=0.0005$ for Adam on both noisy quadratics. That agreement is convenient for the exposure experiment, but it is not imposed. It arises from separate tuning on each setting. The retained endpoints include means, quartiles, p90, p95, maxima, gradients, numerical-failure indicators, cumulative rates, and actual path lengths. The loss distribution, rather than just its median, becomes central when a schedule leaves a subset of starts far from the solution.
+
+\section{Why RMSProp Can Stop Improving}
+The characteristic quadratic losses in the earlier report have a directly testable explanation. Consider one coordinate of $f(x)=x^2$ with a symmetric period-two orbit $x_t=\pm a$. If the scale estimate has reached its periodic limit, $v=4a^2$, because the squared gradient is constant. RMSProp then changes the coordinate by
+\begin{equation}
+\frac{2\alpha a}{2a+\epsilon}.
+\end{equation}
+A sign reversal from $a$ to $-a$ requires this displacement to equal $2a$, giving
+\begin{equation}
+a=\frac{\alpha-\epsilon}{2},\qquad
+f(x)\simeq d\left(\frac{\alpha-\epsilon}{2}\right)^2,
+\quad \alpha>\epsilon.
+\label{eq:rmscycle}
+\end{equation}
+This constructs a candidate orbit; it does not prove that every initial point is attracted to it or that the result extends unchanged to a coupled objective. The argument also depends on placing epsilon outside the square root.
+
+\begin{table}[t]
+\caption{RMSProp diagnostic at $\alpha=0.0005$: last 500 updates after 20,000 steps. Error is the largest discrepancy between observed coordinate magnitude and Eq.~\eqref{eq:rmscycle}.}
+\label{tab:rms}\centering\small
+\input{tables/revision_rms.tex}
+\end{table}
+
+The saved diagnostic starts every coordinate at 1 and records each coordinate during the last 500 steps. Magnitudes agree with $(\alpha-\epsilon)/2$ within $1.63\times10^{-19}$, and signs alternate. The measured two- and ten-dimensional energies reproduce the observed $1.25\times10^{-7}$ and $6.25\times10^{-7}$ plateaus. This is evidence for a specific constant-rate oscillation rather than an unexplained failure to converge. One primary two-dimensional RMSProp run stops near the optimum before this regime, which is another reason not to describe the cycle as inevitable.
+
+\section{Cosine Decay: Exposure, Shape, and Tail Risk}
+\subsection{A More Focused Research Question}
+The historical results suggested that cosine decay improves median accuracy while producing extreme losses. That observation motivates a narrower question: does the adverse tail survive after controlling cumulative learning-rate exposure and independently tuning the schedule? This is a controlled replication and confound analysis. It is not a claim that cosine decay, exposure matching, or negative optimizer results are new concepts.
+
+The implemented no-restart schedule is
+\begin{equation}
+\alpha_t=\alpha_0\left[0.01+\frac{0.99}{2}
+\left(1+\cos\frac{\pi(t-1)}{T-1}\right)\right].
+\end{equation}
+For $T>1$, the discrete cosine terms cancel in pairs, so
+\begin{equation}
+\sum_{t=1}^T\alpha_t=0.505T\alpha_0.
+\label{eq:exposure}
+\end{equation}
+At $T=20000$ and $\alpha_0=0.0005$, constant Adam has exposure 10 and this schedule has exposure 5.05. This difference is a confound when attributing an endpoint solely to schedule shape.
+
+\subsection{Five Arms on Matched Instances}
+The evaluation uses the same 64 start/noise pairs per objective for five arms: \texttt{constant} at the independently selected Adam rate $a$; \texttt{constant\_half} at $0.505a$; \texttt{cosine} beginning at $a$; \texttt{cosine\_equal} beginning at $a/0.505$; and \texttt{cosine\_tuned}, with its own 11-rate, 24-start tuning search. Thus the first/fourth arms share exposure, and the second/third arms share exposure. The fifth evaluates a practical independently selected schedule. The first two rates are 0.0005 and 0.0002525; the equal-exposure cosine starts at approximately 0.000990099.
+
+Equal exposure does not imply equal path length for Adam. Its update uses a parameter-dependent gradient and two evolving estimates. Even a fixed supplied gradient would produce a different path when moments vary with time. We therefore record both $\sum_t\alpha_t$ and $\sum_t\|x_t-x_{t-1}\|_2$. For example, on the isotropic quadratic the mean path lengths are approximately 5.23 for constant Adam and 4.87 for equal-exposure cosine, despite both having exposure 10. The controls remove one important scalar difference, not every dynamical difference.
+
+\begin{table*}[t]
+\caption{Five-arm schedule evaluation, 64 matched starts per function. These revised endpoints supersede the original schedule table. The nominal-rate cosine and lower-rate constant arms both have exposure 5.05; constant and equal-exposure cosine both have exposure 10.}
+\label{tab:schedules}\centering\small
+\input{tables/revision_schedules.tex}
+\end{table*}
+
+\subsection{What Changes After the Controls}
+The uncorrected comparison reproduces the qualitative concern under the new sampler. On the isotropic quadratic, nominal-rate cosine has a median of $1.72\times10^{-6}$ but mean 0.01677 and maximum 0.2256. Constant Adam has median $1.99\times10^{-5}$, mean $2.85\times10^{-5}$, and maximum $1.51\times10^{-4}$. On the ill-conditioned quadratic the nominal cosine median is $1.61\times10^{-6}$, but the mean is 8.465 and maximum 224.3. Reporting only the median would conceal a substantial fraction of the error.
+
+The lower constant-rate control also develops a large upper tail: the ill-conditioned mean is 6.665 and maximum 177.7. Extreme endpoints are therefore not unique to cosine shape. Increasing the initial cosine rate to match exposure 10 changes the result sharply: its ill-conditioned median is $3.42\times10^{-7}$, mean $5.49\times10^{-7}$, and maximum $3.83\times10^{-6}$. Independent tuning selects 0.001 and gives almost the same distribution. On the isotropic quadratic, equal-exposure cosine has maximum $4.00\times10^{-6}$. The previous extreme-loss pattern does not persist in these corrected arms on the sampled instances.
+
+These findings reject a simple interpretation that cosine inherently creates the observed tail. They support a more specific explanation: insufficient movement before rate reduction is an important contributor in this finite-budget setup. Exposure matching changes both the initial amplitude and the complete trajectory, so it is not a proof of one unique causal mechanism. The lower-exposure shape comparison is also informative: cosine and the matched low constant rate can both leave difficult starts unresolved, with different typical and extreme errors. The artifact retains their paired comparisons rather than implying that equal exposure makes their dynamics interchangeable.
+
+\subsection{Uncertainty and Paired Effects}
+For each arm, the analyzer reports p90 and p95 as well as a percentile-bootstrap 95\% interval for the median. Bootstrap resampling draws eight independent LHS replicates with replacement and preserves all eight points inside each selected replicate; 4,000 bootstrap samples are used. The same cluster indices are retained within a paired contrast. Intervals characterize uncertainty in this design, conditional on the selected configuration and noise model. They do not incorporate a second random repetition of the complete tuning process.
+
+For pair $i$, the reported effect is
+\begin{equation}
+\Delta_i=\log_{10}\frac{\max(f_T^{\mathrm{arm},i},10^{-300})}
+{\max(f_T^{\mathrm{reference},i},10^{-300})}.
+\end{equation}
+Negative values favor the arm, and the median of these paired ratios differs from the ratio of marginal medians. Win counts over 64 points are descriptive. To avoid treating dependent LHS points as independent Bernoulli trials, the exact two-sided sign test is applied to the eight replicate-median effects. Differences within $10^{-12}$ in log-ratio units are ties. Holm correction is applied jointly to ten declared contrasts: four arms versus full-rate constant and the direct lower-exposure shape comparison on each of two objectives.
+
+\begin{table*}[t]
+\caption{Paired log-loss effects with cluster-bootstrap 95\% intervals. W counts point-level wins; $p_H$ is the Holm-adjusted exact sign-test probability based on eight independent replicate medians. The reference is full-rate constant, except \texttt{cosine\_vs\_half}, whose reference is the lower-rate constant arm.}
+\label{tab:pairs}\centering\small
+\input{tables/revision_pairs.tex}
+\end{table*}
+
+Equal-exposure cosine improves 61 of 64 pairs on each objective. Its median log-ratio is approximately $-1.514$ on the isotropic case and $-1.390$ on the ill-conditioned case, corresponding to typical paired reductions of roughly 33-fold and 25-fold. All eight replicate medians favor it, giving an unadjusted two-sided sign probability of 0.0078125. Across the ten-comparison family the adjusted probability is 0.078125, so this conservative procedure does not reject at 5\%. The bootstrap intervals suggest a substantial descriptive effect, but they are pointwise intervals and are not simultaneous multiplicity-adjusted guarantees. Neither 61/64 nor a bootstrap interval is substituted for the declared hypothesis test.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.8\textwidth]{revision_pairs.pdf}
+\caption{Individual paired log-loss ratios for equal-exposure cosine versus full-rate constant Adam. Square and cross markers distinguish objectives in monochrome. IDs are matched instances, not time; no lines connect the points. Negative values favor cosine.}
+\label{fig:pairs}
+\end{figure*}
+
+On the isotropic case the 95\% median-loss interval is approximately $[1.50,2.43]\times10^{-5}$ for constant Adam and $[4.47,9.97]\times10^{-7}$ for equal-exposure cosine. On the ill-conditioned case it is $[6.07,13.40]\times10^{-6}$ and $[1.90,4.50]\times10^{-7}$. These intervals are based on only eight independent design replicates. More independent replicates, rather than treating extra coordinates or logged updates as new samples, are the appropriate way to strengthen inference.
+
+\section{Sensitivity and Broader Geometry}
+\subsection{Moment Coefficients and Noise Levels}
+The main comparison fixes moment coefficients to keep the search interpretable, but an added sensitivity experiment varies $\beta_1\in\{0,0.9,0.99\}$ and $\beta_2\in\{0.9,0.999\}$ for Adam on the two noisy quadratics. Each combination receives its own five-rate search, $\{10^{-4},10^{-3},10^{-2},0.1,1\}$, over the same 24 tuning and 64 evaluation starts. Table~\ref{tab:beta} reports endpoints. This is a joint configuration-sensitivity experiment, not an isolated derivative with respect to one coefficient.
+
+\begin{table}[t]
+\caption{Adam coefficient sensitivity with its own five-rate search. Q is the noisy isotropic quadratic; I is the noisy ill-conditioned quadratic. Names are shown in full in the generated rows.}
+\label{tab:beta}\centering\scriptsize
+\input{tables/revision_beta.tex}
+\end{table}
+
+The ill-conditioned result with $(\beta_1,\beta_2)=(0.99,0.9)$ has median approximately 0.00381, compared with $1.90\times10^{-5}$ for $(0.9,0.999)$ under this coarser search. A much slower directional memory combined with a faster scale memory can therefore behave poorly in this particular setting. All combinations select 0.001 here; this does not make the five-rate grid equivalent to the richer primary grid, which contains 0.0005. Its results must not be merged with the main table as though they shared an identical search space.
+
+The additional-noise experiment independently tunes constant and cosine Adam at $\sigma=0.01$ and $\sigma=1$ on the ill-conditioned objective. At $\sigma=0.01$, median losses are about $5.15\times10^{-7}$ and $1.71\times10^{-8}$; at $\sigma=1$, they are $1.28\times10^{-4}$ and $1.91\times10^{-5}$. Thus the descriptive benefit of a separately selected schedule extends across these noise levels in the fixed two-dimensional setup. It is not evidence about heavy-tailed, correlated, or state-dependent minibatch noise. All rows and upper quantiles are retained in \texttt{revision\_noise.tex} and the run file.
+
+\subsection{Optimization Quality Beyond Two Dimensions}
+The expanded geometry suite uses
+\begin{equation}
+f(x)=\tfrac12 x^TQ^T\Lambda Qx,
+\quad \Lambda_{jj}=\kappa^{j/(d-1)},\quad j=0,\ldots,d-1,
+\end{equation}
+with $d\in\{10,100,1000\}$ and $\kappa\in\{1,100,10000\}$. Each case is evaluated in aligned and rotated form and at noise standard deviation 0 or 0.1. In rotated cases $Q=H_2H_1$, where each $H=I-2hh^T$ is a Householder reflection with a seeded normalized direction. This produces a structured dense orthogonal transform in $\Theta(d)$ work without storing a $d\times d$ matrix. It is one fixed rotation per dimension, not a Haar-uniform sample of all orthogonal matrices.
+
+Aligned and rotated cases share starting eigen-coordinates: a rotated starting vector is $Q^Ty$, where $y$ is the corresponding aligned LHS point. Their initial function values and spectral components therefore match. Without this control, changing the orientation could also change initial difficulty. With $\kappa=1$, the quadratic is rotationally invariant up to floating-point error. At positive noise, uniform coordinate-wise noise is not fully rotation invariant in distribution; the noiseless orientation comparisons are consequently the cleaner diagonal-adaptation probe.
+
+For computationally bounded exploration, each geometry configuration has a 1,000-update cap, eight tuning starts, sixteen evaluation starts, and five candidate rates. Adam, cosine Adam, and SGD are tuned separately. These counts differ intentionally from the primary study. This measures actual optimization quality up to dimension 1,000, whereas the separate timing test extends to dimension 10,000. The latter cannot be cited as evidence of high-dimensional optimization accuracy.
+
+\begin{table}[t]
+\caption{Exploratory high-condition geometry: $\kappa=10000$, $\sigma=0.1$, 16 evaluation starts and a 1,000-update cap per row. R=1 denotes the structured rotation; starts are paired in eigen-coordinates. Complete results also include the other conditions and noiseless cases.}
+\label{tab:geometry}\centering\scriptsize
+\input{tables/revision_geometry.tex}
+\end{table}
+
+The geometry table exposes both promising behavior and unresolved limitations. At $d=1000$, $\kappa=10000$, and $\sigma=0.1$, Adam's median loss changes from 0.2206 in aligned coordinates to 15.865 after the structured rotation. Independently tuned cosine medians are 0.003968 and 0.4851. SGD remains near 1845.5 in both orientations at the available stable rate. The noiseless SGD endpoints also agree up to floating-point error when starts are paired in eigen-coordinates, as expected from its orthogonal equivariance. Adam's diagonal normalization need not share that property.
+
+The selected rate can again lie at a grid boundary, especially for rotated cosine Adam or the smallest stable SGD rate. Consequently, the suite supports sensitivity to orientation and finite budgets, rather than a theorem that cosine universally repairs the problem. Additional independent rotations, a refined method-specific search, and longer budgets would be needed before a broad ranking.
+
+\section{Mechanism Checks Retained from the Investigation}
+\subsection{Bias Correction and Regularization}
+The historical ablation compares Adam with the same recurrence after removing correction factors. At the first step with zero moments, negligible epsilon, and nonzero gradient, the uncorrected displacement relative to corrected Adam is
+\begin{equation}
+\frac{1-\beta_1}{\sqrt{1-\beta_2}}\simeq3.1623
+\end{equation}
+for $(0.9,0.999)$. Thus removing correction need not make a step smaller. The saved prior quadratic iteration medians are 1520.5 for corrected Adam and 417.5 without correction; Rosenbrock medians are 8627.5 and 7285. These are explicitly historical finite-run measurements, not estimates from the corrected sampler and not an argument that correction should generally be removed. Half-iteration medians are preserved rather than inconsistently rounded to integers.
+
+L2 regularization and AdamW are also distinct mechanisms \cite{adamw}. Adding $\lambda x$ to the supplied gradient changes both moments and adaptive normalization. Decoupled decay instead changes parameters by $-\alpha\lambda x$ outside the moment update. In the zero-data-gradient diagnostic, AdamW has the closed form $x_T=(1-\alpha\lambda)^Tx_0$, verified by the test suite. Ordinary Adam leaves the parameters unchanged. The L2 version follows a different path. No training-generalization benefit is inferred from a zero-gradient mechanism check.
+
+\subsection{Periodic Gradients and Regret}\label{sec:periodic}
+The existing periodic diagnostic supplies gradient 101 once every 101 steps and $-1$ on the remaining steps, with projection onto $[-1,1]$. Its cycle-sum linear objective is $x$ and its cycle-average objective is $x/101$, both minimized at $x=-1$. Online regret is accumulated using each pre-update parameter, then normalized by the number of observations. Post-update parameters are logged separately, avoiding an off-by-one substitution in the loss.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.8\textwidth]{revision_regret.pdf}
+\caption{The late portion of the existing periodic-gradient experiment, enlarged to make terminal average-regret differences visible. This is a constructed mechanism example, not a neural-network dataset. Full initial transients remain in the CSV.}
+\label{fig:regret}
+\end{figure*}
+
+With the saved configuration, Adam ends near $0.9454$ while AMSGrad ends near $-0.9982$; average regrets are about 0.05016 and 0.03506 after 300,000 updates. This is a finite constructed example related to the motivation for longer-term scale memory \cite{reddi}. It does not prove that AMSGrad is universally better or that any fixed-rate configuration satisfies an asymptotic regret guarantee. The revised figure zooms the final region rather than compressing both curves against an axis dominated by the first transient.
+
+\section{Runtime, Space, and Reproduction}
+\subsection{Timing Protocol and Dispersion}
+Update-only timing uses dimensions 2, 10, 100, 1,000, and 10,000 for all six primary methods. Every job performs 50 warm-up updates, resets the optimizer, and then measures 1,000 updates using \texttt{steady\_clock}. Each method/dimension pair has eleven repeats. All 330 jobs are shuffled with a fixed seed before execution, reducing a systematic ordering confound. CSV output and construction are outside the measured interval; finite-input checks, moment operations, and parameter commits are inside it.
+
+\begin{table}[t]
+\caption{Update time in microseconds at $d=10000$: median and interquartile interval over eleven randomized batches. These are implementation- and machine-specific constants.}
+\label{tab:timing}\centering\small
+\input{tables/revision_timing.tex}
+\end{table}
+
+The machine is a 12th-generation Intel Core i7-1255U with 10 physical cores and 12 logical processors, approximately 7.68 GiB physical memory reported by Windows, running Windows 11 Pro version 10.0.26200. Compilation uses MinGW-w64 GCC 13.2.0, C++17, CMake Release optimization with \texttt{-O3 -DNDEBUG}, and warnings treated as errors during verification. The executable is single-threaded. No affinity pinning, frequency locking, or dedicated-machine guarantee is claimed. Hardware metadata and quartiles for every dimension are saved. Randomized order reduces systematic drift but cannot prove the absence of operating-system interference.
+
+The shared class allocates four length-$d$ double buffers for every method, including SGD, so its measured memory layout deliberately exceeds SGD's mathematical minimum. Optimizer payload is $32d$ bytes; caller-owned parameters and gradients add another $16d$ bytes. Neither this allocation nor update latency includes a model's dataset, activations, or gradient computation. The analytical linear complexity and measured scaling describe a completed dense transition, not time to solve an arbitrary optimization problem.
+
+\subsection{Reproducing the Revision}
+The following native workflow builds the programs, regenerates the new optimization and timing files, analyzes them, and checks saved numerical invariants:
+\begin{lstlisting}
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/AdamRevision --run
+./build/AdamRevision --analyze
+ctest --test-dir build --output-on-failure
+\end{lstlisting}
+On Windows the MinGW generator and executable suffix can be supplied as documented in the repository. \texttt{build\_report.ps1} analyzes existing data, compiles the manuscript, checks references and the 12--15 page requirement, renders the PDF, and refreshes both delivery archives. It does not rerun all experiments implicitly. The Overleaf archive includes the source, IEEE class, native PDF figures, and generated TeX tables.
+
+The revision artifacts include all candidate runs, selected rates, full endpoint metrics, sampling coordinates and correlation audit, paired statistics, bootstrap intervals, boundary flags, geometry results, RMSProp coordinates, randomized timing order, compiler/hardware metadata, and the external convention test. Numerical source and saved data are fixed at commit \href{https://github.com/darioXxx32/Proyect-Adam/commit/473d76a85fd3e6469a973cf75dbce3ee2f0af201}{\texttt{473d76a}}. The final delivery tag is \texttt{v2.0-exposure-review}; artifact documentation records checksums. A fixed Git revision is useful provenance but is not an archival DOI. No DOI, third-party reproduction, or open-source license choice is invented.
+
+\section{Limitations and Interpretation}
+The revision fixes the identified geometric sampling defect and directly tests the principal exposure alternative, but it does not eliminate every threat to validity. Eight independent evaluation replicates give limited power for conservative hypothesis tests. Cluster-bootstrap intervals are approximate and conditional on a single completed tuning design. Repeating the entire tuning process with fresh independent designs would assess selection uncertainty more directly. The full raw candidate matrix is supplied so sensitivity can be examined without presenting tuning runs as new evaluation evidence.
+
+Some rates remain at search boundaries. Betas are only explored on two noisy objectives with a coarser search; the main six-method comparison is not an exhaustive joint optimization of all hyperparameters. The broad geometry suite uses smaller budgets, only two independent evaluation replicates, and one structured rotation per dimension, so it is descriptive. Uniform bounded noise does not model all minibatch distributions, and a coordinate-wise uniform law is not rotationally invariant. The scalar exposure control does not equate adaptive displacement or moments.
+
+The report focuses on analytic mechanisms and reproducibility rather than a new optimizer. Related work already establishes that optimizer rankings depend on tuning and workload, and annealing can improve robustness in other mathematical settings. The new evidence here is the resolution of a specific observed tail under a documented corrected protocol. Establishing a novel general phenomenon would require a broader literature review, independent replication, and a more extensive parameterized study. Publication readiness is not inferred from implementing known methods, increasing a run count, or receiving a favorable educational assessment.
+
+\section{Conclusion}
+Adam combines directional smoothing, coordinate-wise raw-second-moment scaling, and initialization correction. Its completed dense update requires $\Theta(d)$ time and auxiliary space, while an entire optimization run also depends on function and gradient cost, stopping, and search. Controlled C++ experiments connect these facts to stationary local minima, constant-rate oscillations, memory effects, and sensitivity to configuration.
+
+The scientific revision materially changes the schedule conclusion. Nominal-rate cosine again improves typical loss while leaving severe tails, but a constant arm with the same lower exposure also has severe tails. Equal-exposure cosine and independently tuned cosine remove that observed deterioration on the sampled quadratics and improve 61 of 64 paired endpoints per objective. Conservative replicate-level inference with ten-comparison Holm correction does not establish 5\% significance. The defensible outcome is a substantial descriptive effect and an experimentally resolved confound, with explicit remaining uncertainty.
+
+The project therefore advances from explaining Adam to asking a focused, falsifiable question about its behavior. The result is a reproducible controlled study with broader geometry, sensitivity checks, statistical uncertainty, and revised interpretation. It remains bounded by synthetic objectives and the stated search protocol; it does not claim a novel optimizer or universal superiority.
+
+\appendices
+\section{Source and Manuscript Resources}
+\begin{enumerate}
+\item Manuscript on Overleaf: \href{https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share\#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb}{Open the shared manuscript project}.
+\item C++ implementation, data, and reproduction instructions: \url{https://github.com/darioXxx32/Proyect-Adam}.
+\end{enumerate}
+The report and its English presentation are complementary artifacts: the slides introduce Adam step by step, while the manuscript contains the full configuration, uncertainty, and reproducibility detail. The historical report and CSVs are retained separately to make changes in the conclusions inspectable.
+
+\begin{thebibliography}{13}
+\bibitem{kingma} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \emph{Proc. ICLR}, 2015. \url{https://arxiv.org/abs/1412.6980}.
+\bibitem{reddi} S. J. Reddi, S. Kale, and S. Kumar, ``On the convergence of Adam and beyond,'' in \emph{Proc. ICLR}, 2018. \url{https://research.google/pubs/on-the-convergence-of-adam-and-beyond/}.
+\bibitem{duchi} J. Duchi, E. Hazan, and Y. Singer, ``Adaptive subgradient methods for online learning and stochastic optimization,'' \emph{JMLR}, vol. 12, pp. 2121--2159, 2011. \url{https://jmlr.org/papers/v12/duchi11a.html}.
+\bibitem{hinton} G. Hinton, ``Neural networks for machine learning: Lecture 6,'' University of Toronto, 2012. \url{https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf}.
+\bibitem{adamw} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. ICLR}, 2019. \url{https://arxiv.org/abs/1711.05101}.
+\bibitem{sgdr} I. Loshchilov and F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{Proc. ICLR}, 2017. \url{https://arxiv.org/abs/1608.03983}.
+\bibitem{choi} D. Choi, C. J. Shallue, Z. Nado, J. Lee, C. J. Maddison, and G. E. Dahl, ``On empirical comparisons of optimizers for deep learning,'' arXiv:1910.05446, 2019, revised 2020. \url{https://arxiv.org/abs/1910.05446}.
+\bibitem{sivaprasad} P. T. Sivaprasad, F. Mai, T. Vogels, M. Jaggi, and F. Fleuret, ``Optimizer benchmarking needs to account for hyperparameter tuning,'' in \emph{Proc. ICML}, PMLR 119, pp. 9036--9045, 2020. \url{https://proceedings.mlr.press/v119/sivaprasad20a.html}.
+\bibitem{schmidt} R. M. Schmidt, F. Schneider, and P. Hennig, ``Descending through a crowded valley---Benchmarking deep learning optimizers,'' in \emph{Proc. ICML}, PMLR 139, pp. 9367--9376, 2021. \url{https://proceedings.mlr.press/v139/schmidt21a.html}.
+\bibitem{algoperf} G. E. Dahl \emph{et al.}, ``Benchmarking neural network training algorithms,'' arXiv:2306.07179, 2023, revised 2025. \url{https://arxiv.org/abs/2306.07179}.
+\bibitem{attia} A. Attia and T. Koren, ``Learning rate annealing improves tuning robustness in stochastic optimization,'' arXiv:2503.09411, 2025, revised 2026. \url{https://arxiv.org/abs/2503.09411}.
+\bibitem{tinydnn} Tiny-dnn contributors, ``Optimizer implementations,'' source code, revision \texttt{c0f576f}, accessed Nov. 30, 2026. \url{https://github.com/tiny-dnn/tiny-dnn/blob/c0f576f5cb7b35893f62127cb7aec18f77a3bcc5/tiny_dnn/optimizers/optimizer.h}.
+\bibitem{ieee} IEEE, ``Conference manuscript templates.'' \url{https://www.ieee.org/conferences/publishing/templates}.
+\end{thebibliography}

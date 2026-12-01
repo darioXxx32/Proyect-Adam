@@ -1,0 +1,301 @@
+% Nineteen optional backup slides. Included only in the complete presentation.
+\appendix\apoyotrue\gdef\chapterlabel{ADAM IN DEPTH}\tiempo{}
+
+\begin{frame}[noframenumbering,label=qaindice]{Choose the question, then connect a claim to evidence}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.48\textwidth}\textbf{Understand the algorithm}\par\medskip
+\hyperlink{primerpaso}{\beamergotobutton{One update and scale}}\par\medskip
+\hyperlink{sesgo}{\beamergotobutton{Bias-correction derivation}}\par\medskip
+\hyperlink{comparadores}{\beamergotobutton{Why these alternatives?}}\par\medskip
+\hyperlink{condicion}{\beamergotobutton{Conditioning and stability}}\par\medskip
+\hyperlink{costetotal}{\beamergotobutton{Total time and memory}}
+\end{column}
+\begin{column}{.48\textwidth}\textbf{Defend the investigation}\par\medskip
+\hyperlink{resultados}{\beamergotobutton{Additional results}}\par\medskip
+\hyperlink{regularizacion}{\beamergotobutton{AdamW versus L2}}\par\medskip
+\hyperlink{regret}{\beamergotobutton{Online regret}}\par\medskip
+\hyperlink{mejora}{\beamergotobutton{Schedule and adverse tails}}\par\medskip
+\hyperlink{limites}{\beamergotobutton{Limitations and next tests}}
+\end{column}\end{columns}
+\idea{Claim $\to$ equation or measurement $\to$ boundary of the conclusion.}
+\note{Backup only. Do not present all these slides in sequence. Select the page that answers a question and return to the conclusion. Keep algorithmic mechanisms, finite observations and mathematical guarantees separate. When a condition was not tested, say so instead of transferring a result from a different configuration.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=primerpaso]{The first update is approximately sign-normalized}
+\small With zero moments, a nonzero coordinate $g_1$, and negligible epsilon:
+\[
+\widehat m_1=g_1,\qquad\widehat v_1=g_1^2,
+\qquad\Delta\theta_1\approx-\alpha\operatorname{sign}(g_1).
+\]
+Without correction:
+\[
+|\Delta\theta_1|\approx\alpha\frac{1-\beta_1}{\sqrt{1-\beta_2}}
+\approx3.162\alpha\quad(\beta_1=.9,\ \beta_2=.999).
+\]
+\idea{A smaller raw moment does not necessarily produce a smaller ratio.}
+\small Later updates depend on the full gradient history, not just the current sign.
+\fuente{Report §II and §VIII-B. At $g_1=0$, the update is zero; epsilon prevents a zero denominator.}
+\note{The first-step cancellation explains the earlier two-coordinate illustration. It holds coordinate by coordinate for nonzero gradients and negligible epsilon. It is not a statement that Adam always moves by the learning rate or that arbitrary changes of parameterization leave its trajectory unchanged. The numerator and denominator both change when correction is removed, so judging the raw moments individually is insufficient.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=sesgo]{Bias correction removes a geometric initialization factor}
+\begin{align*}
+m_t&=(1-\beta_1)\sum_{i=1}^t\beta_1^{t-i}g_i,\\
+\mathbb E[g_i]=\mu\quad&\Longrightarrow\quad\mathbb E[m_t]=\mu(1-\beta_1^t),\\
+\mathbb E[\widehat m_t]&=\mu.
+\end{align*}
+\small The analogous second-moment argument assumes a stationary expected squared gradient.
+\medskip\par
+\begin{tabular}{lrr}
+\toprule Coefficient & Approximate memory & Half-life\\\midrule
+$\beta_1=.9$ & 10 updates & 6.58 updates\\
+$\beta_2=.999$ & 1000 updates & 692.8 updates\\\bottomrule
+\end{tabular}
+\idea{Initialization correction does not make every changing process unbiased.}
+\fuente{Report §II-C/D. Half-life: $\log(.5)/\log(\beta)$; approximate memory scale: $1/(1-\beta)$.}
+\note{Expand the exponential recurrence and sum the geometric weights. Under a constant expected gradient, their sum is one minus beta to the t. Dividing removes that factor. A changing distribution does not satisfy the same stationary argument, and the ratio of moment estimates is not automatically an unbiased direction. None of this derivation guarantees global optimization.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=comparadores]{The alternatives diagnose choices inside Adam}
+\small\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{p{2cm}p{5.1cm}p{6cm}}
+\toprule Method & State / direction & Question it helps answer\\\midrule
+Momentum & $u_t=.9u_{t-1}+g_t$ & Is directional memory enough?\\
+AdaGrad & $s_t=s_{t-1}+g_t^2$ & What if squared gradients are never forgotten?\\
+RMSProp & Exponential squared-gradient average & What if we adapt scale without smoothing direction?\\
+Adam & Two averages and bias correction & What changes when the mechanisms are combined?\\
+AMSGrad & $v_t^{\max}=\max(v_{t-1}^{\max},v_t)$ & What if the denominator cannot decrease?\\\bottomrule
+\end{tabular}
+\medskip
+\alert{Conventions:} our AMSGrad uses uncorrected moments; RMSProp uses $\beta_2=.9$, versus $.999$ for Adam.
+\fuente{Report §III. The five-method comparison is not a pure one-component ablation.}
+\note{The study compares explicitly defined variants rather than arbitrary library names. AMSGrad differs in the maximum and in its correction convention, while RMSProp also uses a different scale-memory coefficient. Therefore a gap cannot be attributed entirely to one component. The separate correction ablation addresses a narrower question with a fixed nominal rate.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=funciones]{Analytic functions isolate geometry and expose mistakes}
+\small\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{p{2.3cm}p{6.7cm}p{3.8cm}}
+\toprule Objective & Function / gradient & Known solution\\\midrule
+Quadratic & $\sum_i x_i^2$; $\nabla f=2x$ & $x=0$, $f=0$\\
+Ill-conditioned & $x^2+1000y^2$; $(2x,2000y)$ & $(0,0)$, $f=0$\\
+Rosenbrock & $(1-x)^2+100(y-x^2)^2$ & $(1,1)$, $f=0$\\
+Rastrigin & $\sum_i[x_i^2+10(1-\cos2\pi x_i)]$ & $x=0$, $f=0$\\\bottomrule
+\end{tabular}
+\medskip
+Rosenbrock: $\nabla f=(-2(1-x)-400x(y-x^2),\,200(y-x^2))$.
+\medskip\par
+Rastrigin: $\partial_i f=2x_i+20\pi\sin(2\pi x_i)$.
+\fuente{src/final/objectives.cpp. Tests check finite differences away from stationary points.}
+\note{The isotropic quadratic changes dimension without changing conditioning. Its ill-conditioned variant changes curvature without adding local minima. Rosenbrock introduces coordinate coupling and Rastrigin introduces many local basins. Known minima let us distinguish stationarity and global-value accuracy. A derivative should be tested away from a minimum, where an incorrect expression could accidentally also be zero.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=condicion]{The unstable baseline has a recurrence-level explanation}
+\small For $f(x,y)=x^2+1000y^2$:
+\[
+H=\operatorname{diag}(2,2000),\qquad\kappa(H)=1000.
+\]
+Momentum along an eigendirection of curvature $\lambda$ satisfies
+\[
+x_t=(1+\beta_1-\alpha\lambda)x_{t-1}-\beta_1x_{t-2}.
+\]
+For $0\leq\beta_1<1$, strict stability requires
+\[
+0<\alpha\lambda<2(1+\beta_1)\quad\Rightarrow\quad\alpha<.0019.
+\]
+\small Observed: baseline rate $.01$ becomes non-finite after 122 updates; selected rate $.001$ succeeds in 20/20 evaluation runs.
+\fuente{Report §IV-D and §VII-C; baseline.csv. This is a quadratic Momentum condition, not an Adam guarantee.}
+\note{The condition follows by placing both roots of the characteristic polynomial inside the unit disk. With the largest curvature equal to two thousand, rate point zero one is outside the stability interval. Including both the failed baseline and successful tuned configuration avoids hiding failure or unfairly blaming the method name. Adam's evolving denominator gives different nonlinear dynamics, so this recurrence is not its convergence proof.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=costetotal]{Per-step complexity is not time to solve the problem}
+\small $G(d)$ is gradient-evaluation cost; $K\leq T$ is the number of accepted updates.
+\[
+C(K,d)=\Theta((K+1)G(d)+Kd+d).
+\]
+\begin{tabular}{lll}
+\toprule Complete run & Time & Meaning\\\midrule
+Best case & $\Theta(G(d)+d)$ & Initial point already meets tolerance.\\
+Average case & Depends on $\mathbb E[K]$ & Needs a declared distribution.\\
+Capped worst case & $\Theta((T+1)G(d)+Td)$ & Entire update budget is used.\\\bottomrule
+\end{tabular}
+\medskip\par
+\textbf{Memory:} four optimizer buffers plus two caller vectors. Optimizer element payload is $32d$ bytes in the tested environment.
+\medskip\par
+Traces are streamed to disk, not kept as an in-memory history.
+\fuente{Report §IV. Observed iteration medians are not a universal average-case bound.}
+\note{There is an initial evaluation and up to a terminal evaluation around K updates. A favorable initial point can require zero updates but still incurs initialization and evaluation. Average-case time requires a probability model. Minimal mathematical state and actual allocated buffers differ. The payload count excludes vector objects, allocator metadata and system memory. Dense regression with batch size B would add gradient work of order B times d, but no such dataset benchmark is claimed here.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=resultados]{Comparisons put Adam's finite results in context}
+\begin{columns}[c,onlytextwidth]
+\begin{column}{.53\textwidth}\includegraphics[width=\linewidth]{rosenbrock.pdf}\end{column}
+\begin{column}{.43\textwidth}\small
+\begin{tabular}{lrr}
+\toprule Rosenbrock & Stationary & Median loss\\\midrule
+Adam & 20/20 & $1.14\cdot10^{-12}$\\
+Momentum & 20/20 & $1.25\cdot10^{-12}$\\
+AMSGrad & 20/20 & $1.19\cdot10^{-12}$\\
+AdaGrad & 3/20 & $.01062$\\
+RMSProp & 0/20 & $5.63\cdot10^{-5}$\\\bottomrule
+\end{tabular}
+\medskip\par
+Median Adam updates: 4438.5.\par
+A lower final loss at a stopping threshold is not necessarily faster optimization.
+\end{column}\end{columns}
+\fuente{Report table III; comparison.csv. Rates are selected by final loss, not iteration count.}
+\note{Rosenbrock highlights coupled geometry. The first three methods all reach tolerance in twenty runs, and their tiny loss differences should not be overstated. AdaGrad's final losses vary substantially across starts. Its accumulated squared gradients can make later steps conservative, but we did not isolate that explanation from the finite rate grid. The measured counts and plots describe these configurations, not a universal ordering.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{Rates were selected before observing evaluation outcomes}
+\begin{center}\footnotesize\input{tablas/rates.tex}\end{center}
+\small
+\[
+J(\alpha)=\frac14\sum_{i=0}^{3}\log(1+\max(0,f_{i,\alpha}^{\rm final})).
+\]
+Numerical failure: score $10^6$. Exact tie: retain the first rate in the increasing grid.
+\fuente{src/final/main.cpp: select\_rate(); tuning.csv. Only the rate is tuned, not all beta values.}
+\note{Four tuning starts are a small sample. We freeze the selected rate before the twenty evaluation starts. A fragile selected configuration is a result to report, not an excuse to choose a different rate after seeing the test losses. Near-tied very small losses may be sensitive to floating-point rounding. Equal maximum search budgets do not mean identical actual work when early stopping occurs.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{Removing correction changes Adam's transient scale}
+\begin{center}\footnotesize\input{tablas/ablation.tex}\end{center}
+\scriptsize The table uses four significant figures: 1520 represents the rounded median 1520.5. Every row has 20/20 stationary endpoints at rate .01.
+\idea{Fewer updates at one nominal rate do not invalidate the statistical correction.}
+\fuente{Report §VIII-B; bias\_ablation.csv. Rastrigin endpoints remain non-global.}
+\note{The ablation removes both correction factors while keeping other declared settings and starts. Several trajectories stop earlier, but their effective initial step differs. This is not a matched-first-step comparison. It does not establish behavior on sparse gradients, another rate grid or changing distributions. The saved CSV keeps the individual integer iteration counts; formatting rounds some displayed medians.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=regularizacion]{The zero-data-gradient probe isolates regularization}
+\includegraphics[width=.98\textwidth,height=4.2cm,keepaspectratio]{regularization.pdf}
+\par
+\small $\theta_0=(2,.2)$, $\alpha=.01$, $\lambda=.1$; 200 updates.
+\idea{AdamW preserves the coordinate ratio; Adam with L2 follows another path.}
+\fuente{Report §VIII-C. AdamW: $\theta_t=.999^t\theta_0$. This is not a generalization benchmark.}
+\note{Standard Adam stays fixed when the data gradient is zero and no penalty is supplied. AdamW follows a closed-form geometric shrinkage that is independently verified. Adam with L2 passes its penalty through the moment estimates and normalization, so the small coordinate can cross zero transiently. The same nominal coefficient does not make these mechanisms equivalent, and no validation accuracy was measured.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=regret]{Regret evaluates decisions made before the current update}
+\[
+\ell_t(x)=g_tx,\qquad\overline R_T=\frac1T\sum_{t=1}^Tg_t(x_{t-1}+1).
+\]
+\small One full cycle has total gradient $101-100=1$:
+\[
+\sum_{\rm cycle}\ell_t(x)=x,\qquad
+\frac1{101}\sum_{\rm cycle}\ell_t(x)=\frac{x}{101}.
+\]
+\textbf{Fixed comparator:} $x^*=-1$; cycle-average loss $-1/101$.
+\medskip\par
+Average regret after 300\,000 steps: Adam $.05016$; AMSGrad $.03506$.
+\idea{A favorable endpoint does not erase losses incurred earlier.}
+\fuente{Report §IX. Cycle-average loss describes a fixed point, not the realized mean of the changing trajectory.}
+\note{Use the pre-update parameter because that was the decision available before observing the current gradient. Using the post-update value would change the online problem. Minus one is the parameter minimizing the complete-cycle average; the value of that average is minus one divided by one hundred and one. The finite run at a constant rate does not establish sublinear regret as the horizon grows.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=mejora]{The schedule preserves Adam's moments and changes only the rate}
+\[
+\alpha_t=\alpha_0\left[.01+\frac{.99}{2}\left(1+\cos\frac{\pi(t-1)}{T-1}\right)\right],\quad T=20000.
+\]
+\begin{center}\small\input{tablas/improvement.tex}\end{center}
+\small No restarts; $\alpha_1=\alpha_0$ and $\alpha_T=.01\alpha_0$.
+\medskip\par
+A scalar cosine per update preserves $\Theta(d)$ dense-update time.
+\fuente{Report §X. Known scheduling technique; the initial rate is not retuned on evaluation data.}
+\note{The paired ratio is constant loss divided by scheduled loss for each matching start, followed by a median. That statistic differs from the ratio of two separate medians. The schedule uses a fixed floor fraction and known horizon, and its total sum of rates differs from constant Adam. Therefore this experiment does not isolate schedule shape from total step-size exposure.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{Adverse tails prevent an unconditional recommendation}
+\begin{center}\small\input{tablas/schedule_tails.tex}\end{center}
+\medskip
+\textbf{Plausible interpretation:} lowering the rate too soon can leave distant starts short of the optimum. This was not separately isolated causally.
+\medskip\par
+\textbf{Next tests:} different schedules and floors, comparable tuning budgets, more horizons, and final-window averages.
+\idea{A median improvement was observed; robust overall improvement was not established.}
+\fuente{Report §X-C. Means and maxima are observed statistics, not worst-case complexity bounds.}
+\note{These numbers are central to defending the improvement experiment honestly. On the ill-conditioned objective, the scheduled maximum is about one hundred seventy-four point eight, whereas the constant baseline remains below six times ten to the minus five. A report that only showed the lower median would hide an important failure. More schedules and a common search budget would be needed before a robust recommendation.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{Every reported budget has a defined meaning}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.49\textwidth}\small
+\begin{tabular}{lr}
+\toprule Main group & Runs\\\midrule
+Baseline: $5$ objectives $\times5$ methods & 25\\
+Tuning: $7\times5\times7\times4$ & 980\\
+Evaluation: $7\times5\times20$ & 700\\
+Bias ablation: $5\times20\times2$ & 200\\
+Schedule: $2\times20\times2$ & 80\\\midrule
+\textbf{Main total} & \textbf{1985}\\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{.46\textwidth}\textbf{Separate experiments}\par\small\medskip
+Two periodic sequences of 300\,000 updates.\par\medskip
+Three regularization traces.\par\medskip
+Timing: 5 methods $\times$ 5 dimensions $\times$ 7 repeats = 175 batches.\par\medskip
+500 updates per batch; 50 warm-up updates per method/dimension case.
+\end{column}\end{columns}
+\fuente{src/final/main.cpp; checked by analyze\_results --verify-only.}
+\note{The main-run count includes tuning, so it should not be presented as that many independent evaluation trials. Periodic and regularization traces are additional experiments with distinct horizons. Timing batches isolate supplied-gradient updates and omit writing CSV inside the measured region. Keeping these categories separate makes the experimental workload auditable.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{Timing isolates Adam's update overhead from gradient evaluation}
+\begin{columns}[c,onlytextwidth]
+\begin{column}{.53\textwidth}\includegraphics[width=\linewidth]{scaling.pdf}\end{column}
+\begin{column}{.43\textwidth}\small
+Five dimensions: 2, 10, 100, 1000, 10\,000.\par\medskip
+Fixed supplied gradient; no I/O inside the timed loop.\par\medskip
+Adam median at $d=10\,000$: approximately $57.18\,\mu s$ per update in the documented run.\par\medskip
+Gradient evaluation can dominate real training time.
+\end{column}\end{columns}
+\idea{Finite scaling measurements support the code analysis; they do not prove it.}
+\fuente{Report §XI; scaling.csv. Timing constants are machine- and build-dependent.}
+\note{The optimizer's state checks and parameter commit remain inside the timed operation because they belong to the real implementation. Gradient evaluation and CSV writing do not. At small dimensions, scalar factors and fixed overhead matter; at larger dimensions coordinate scans dominate. The asymptotic claim comes from the algorithm, while the plot documents finite observations on one build and machine.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=limites]{Expertise includes knowing what was not established}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.48\textwidth}\textbf{Not established}\par\medskip
+Universal convergence, global superiority, statistical significance, or neural-network prediction accuracy.\par\medskip
+\small Seven rates, fixed betas, four tuning starts, small optimization dimensions, and additive synthetic noise limit the study.
+\end{column}
+\begin{column}{.48\textwidth}\textbf{What should be tested next}\par\medskip
+More starts and tuning settings, realistic noise, schedule searches with common budgets, and application datasets.\par\medskip
+\small Separate a plausible mechanism from an observed outcome and a proven guarantee.
+\end{column}\end{columns}
+\idea{A lower box plot or fewer iterations is not sufficient to declare a universal winner.}
+\fuente{Report §XII. IQR is not a confidence interval; a finite benchmark does not cover all optimization problems.}
+\note{Adam's moving denominator and momentum make its dynamics more complicated than a fixed linear recurrence. Our experiments do not verify every hypothesis of a convergence theorem. Synthetic noise is not a realistic minibatch model for every application. A negative scheduling result is useful when the criterion, failures and limitations remain visible.}
+\end{frame}
+
+\begin{frame}[noframenumbering]{The Adam-first narrative covers the final-project requirements}
+\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{p{5.2cm}p{8cm}}
+\toprule Requirement & Evidence in the presentation\\\midrule
+Formal algorithm definition & Slides 2--7; each component precedes the complete update.\\
+C++ implementation & Slide 8; independent checks and source files.\\
+Problems and applicable data & Slides 2 and 9; analytic objectives and explicit scope.\\
+Design paradigm & Slide 8; iterative first-order adaptive scaling.\\
+Best/average/worst time and space & Slide 8; total-run analysis and memory in backup.\\
+Empirical and expanded results & Slides 9--13; detailed comparisons in backup.\\
+Can the algorithm be improved? & Slide 12; paired schedule test and adverse tails.\\
+Report and resource links & 15-page IEEE report; source links and publication status.\\\bottomrule
+\end{tabular}
+\fuente{14 main slides form the ten-minute plan. Backup slides support the five-minute Q\&A.}
+\note{The report page requirement does not constrain the number of slides. The main presentation begins with Adam's definition and builds the explanation before turning to the experimental study. The backups preserve detailed comparison and mathematical material without forcing it into the ten-minute sequence. No presentation recording or Moodle submission is claimed by these files.}
+\end{frame}
+
+\begin{frame}[noframenumbering,label=recursos]{Sources and established project resources}
+\small\textbf{Foundational references}\par\medskip
+\href{https://arxiv.org/abs/1412.6980}{Kingma and Ba (2015): Adam}\par
+\href{https://research.google/pubs/on-the-convergence-of-adam-and-beyond/}{Reddi, Kale and Kumar (2018): convergence and AMSGrad}\par
+\href{https://jmlr.org/papers/v12/duchi11a.html}{Duchi, Hazan and Singer (2011): AdaGrad}\par
+\href{https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf}{Hinton: RMSProp, lecture 6}\par
+\href{https://arxiv.org/abs/1711.05101}{Loshchilov and Hutter (2019): AdamW}\par
+\href{https://arxiv.org/abs/1608.03983}{Loshchilov and Hutter (2017): SGDR; our schedule does not restart}\par
+\medskip
+\textbf{Established resources}\par
+\href{https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share\#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb}{Overleaf manuscript}\quad
+\href{https://github.com/darioXxx32/Proyect-Adam}{GitHub implementation}\quad
+\href{https://drive.google.com/drive/folders/1WUl1pRtYdUr3mXK9QRBEN3LEOtXKuQGO?usp=drive_link}{Recording folder}
+\fuente{Links do not certify publication of this revision or a new recording. Local report: docs/final/report\_final.pdf.}
+\note{The algorithmic mechanisms are grounded in the report's references. Our numbers are the project's saved and verified C++ results, not performance claims copied from those papers. The resource links are inherited project destinations and do not confirm an updated remote manuscript, source revision or final recording. The course deadline must be checked against the official class schedule.}
+\end{frame}

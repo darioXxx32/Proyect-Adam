@@ -70,7 +70,7 @@ try {
         full_pages=$counts['presentacion']; notes_pages=$counts['notas'];
         planned_talk_seconds=600; planned_questions_seconds=300;
         timing_is_rehearsal_plan=$true; undefined_references=$false; overfull_boxes=$false;
-        results_origin='results/cpp'; numerical_analysis_language='C++17';
+        results_origin='results/revision; historical mechanism probes in results/cpp'; numerical_analysis_language='C++17';
         figures_origin='native C++ vector PDF'; python_required=$false;
         figure_sha256=$figureHashes;
         full_pdf_sha256=(Get-FileHash -LiteralPath presentacion.pdf -Algorithm SHA256).Hash.ToLower()

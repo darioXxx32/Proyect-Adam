@@ -1,0 +1,138 @@
+\gdef\chapterlabel{INVESTIGATE ADAM}
+\tiempo{5:30--6:15}
+\begin{frame}{We corrected the protocol before judging Adam}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.52\textwidth}
+\includegraphics[width=\linewidth]{revision_sampling.pdf}
+\small Old tuning starts: almost one line.\par
+New design: independent LHS replicates.
+\end{column}
+\begin{column}{.44\textwidth}
+\textbf{Revised primary experiment}\par\medskip
+11 rates $\times$ 24 tuning starts.\par
+Freeze the selected configuration.\par
+Evaluate 64 held-out starts.\par\medskip
+\small SGD, Momentum, AdaGrad, RMSProp and AMSGrad help explain Adam.
+\end{column}\end{columns}
+\idea{More runs cannot repair a biased design; explicit controls can.}
+\fuente{Revised report: experimental design. Main cap: 20\,000 updates; no external training dataset.}
+\note{Target: 45 seconds. Once we understand Adam, we can investigate its behavior. Scientific review revealed that our old four tuning points lay almost on one line. We reconstructed the problem and replaced that design with randomized Latin hypercubes. We now tune on twenty-four points and evaluate on sixty-four different points. The rate grid is broader and plain SGD is included. The alternatives diagnose Adam's mechanisms; they are not a search for one universal winner. Points within a Latin-hypercube replicate are dependent, so the statistical analysis respects the independent replicate boundaries.}
+\end{frame}
+
+\tiempo{6:15--7:10}
+\begin{frame}{Adam can find a stationary point without solving globally}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.55\textwidth}
+\textbf{Adam: corrected held-out evaluation}\par\medskip
+\small\begin{tabular}{lrr}\toprule
+Objective & Stationary & Global\\\midrule
+Quadratic 2D & 64/64 & 64/64\\
+Quadratic 10D & 64/64 & 64/64\\
+Rosenbrock & 64/64 & 64/64\\
+Condition 1000 & 64/64 & 64/64\\
+Rastrigin & 55/64 & \alert{0/64}\\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{.40\textwidth}
+\textbf{Interpret the mechanism}\par\medskip
+Rastrigin median loss: $15.919$.\par
+Its global minimum is zero.\par\medskip
+\small A small gradient describes local sensitivity; it does not certify the best basin.
+\end{column}\end{columns}
+\idea{Stationarity, global accuracy and runtime answer different questions.}
+\fuente{results/revision/summary.csv. Stationary: $\norm{\nabla f}<10^{-6}$; global-value threshold: $f<10^{-8}$.}
+\note{Target: 55 seconds. With rates selected only from tuning points, Adam meets both criteria on the deterministic quadratics and Rosenbrock. Rastrigin changes the interpretation. Fifty-five of sixty-four endpoints have small gradients, but none reaches the global-value threshold. The median loss remains about fifteen point nine one nine. The landscape contains local basins where the optimizer can stop. We therefore report both criteria. The revised sample and expanded tuning grid also change some comparisons with other methods, so the old single-configuration ranking cannot be treated as intrinsic.}
+\end{frame}
+
+\tiempo{7:10--7:45}
+\begin{frame}{A constructed sequence exposes a limit of Adam's memory}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.51\textwidth}
+\includegraphics[width=\linewidth]{revision_regret.pdf}
+\small Late average regret; full trace retained.
+\end{column}
+\begin{column}{.45\textwidth}
+\small Gradient $101$, followed by one hundred gradients of $-1$; project to $[-1,1]$.\par\medskip
+After 300\,000 updates:\par
+Adam: $x\approx0.9454$.\par
+AMSGrad: $x\approx-0.9982$.\par
+Best fixed comparator: $x^*=-1$.\par\medskip
+Adam forgets scale events; AMSGrad retains a maximum.
+\end{column}\end{columns}
+\fuente{Historical mechanism diagnostic, results/cpp/reddi.csv; $\beta_2=.99$. Inspired by Reddi et al.; no universal guarantee.}
+\note{Target: 35 seconds. Most supplied gradients favor movement in one direction while rare large events favor the other. Adam can forget a large squared-gradient event, whereas AMSGrad keeps a historical maximum. The finite trajectories end near opposite sides of the interval. The graph now enlarges the late average-regret region so the difference is visible. These are historical constructed diagnostic results, not additional independent observations from the corrected sampling study and not a neural-network benchmark.}
+\end{frame}
+
+\tiempo{7:45--8:45}
+\begin{frame}{The schedule conclusion changes when we control exposure}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.47\textwidth}
+\textbf{Same initial rate was a confound}\par\medskip
+At $\alpha_0=.0005$, $T=20\,000$:\par
+Constant: $\sum_t\alpha_t=10$.\par
+Cosine: $\sum_t\alpha_t=5.05$.\par\medskip
+Match exposure: start cosine at $\alpha_0/.505$.
+\end{column}
+\begin{column}{.49\textwidth}
+\textbf{Condition 1000 + persistent noise}\par\small\medskip
+\begin{tabular}{lrr}\toprule
+Arm & Median loss & Maximum\\\midrule
+Constant & $9.71\!\cdot\!10^{-6}$ & $9.37\!\cdot\!10^{-5}$\\
+Cosine, same rate & $1.61\!\cdot\!10^{-6}$ & $224.3$\\
+Cosine, equal sum & $3.42\!\cdot\!10^{-7}$ & $3.83\!\cdot\!10^{-6}$\\\bottomrule
+\end{tabular}\par\medskip
+Independent cosine tuning gives similar results.\par
+61/64 pairs improve per objective; adjusted $p=.0781$.
+\end{column}\end{columns}
+\idea{The extreme tail does not persist in the exposure-matched arms we tested.}
+\fuente{Five arms; 8 independent LHS replicates per objective. Cluster bootstrap; sign tests; Holm correction across 10 contrasts.}
+\note{Target: 60 seconds. Our original cosine experiment improved the median but created extreme losses. Review revealed a confound: the cosine schedule had only about half the cumulative learning-rate exposure. We tested five arms, including matched exposure and independently tuned cosine. On the ill-conditioned example, the same-rate cosine maximum exceeds two hundred twenty-four. After exposure matching, the maximum falls below four times ten to the minus six. A lower-exposure constant arm also has extreme losses. Therefore we cannot blame cosine shape alone. Equal exposure is not equal adaptive path length. Sixty-one of sixty-four pairs improve on each objective, but our conservative replicate-level test after multiple-comparison correction gives p about point zero seven eight, so we do not claim significance at five percent.}
+\end{frame}
+
+\tiempo{8:45--9:20}
+\begin{frame}{AdamW shows why the location of a term matters}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.48\textwidth}
+\textbf{Adam with L2}\[
+g_t\leftarrow g_t+\lambda\theta_{t-1}
+\]
+\small The penalty changes both moments.\par\medskip
+\textbf{AdamW}\[
+\theta_t\leftarrow\theta_t^{\rm Adam}-\alpha\lambda\theta_{t-1}
+\]
+\small Decay acts outside adaptive normalization.
+\end{column}
+\begin{column}{.48\textwidth}
+\includegraphics[width=\linewidth,height=3.35cm,keepaspectratio,trim=0 0 328.2bp 0,clip]{regularization.pdf}
+\small Zero data gradient: AdamW follows $\theta_t=.999^t\theta_0$ in this probe.
+\end{column}\end{columns}
+\idea{A modification must be understood through the state it changes.}
+\fuente{Historical mechanism probe; results/cpp/regularization.csv. Closed form verified in C++; no generalization result claimed.}
+\note{Target: 35 seconds. Understanding Adam includes knowing where a modification enters its state. L2 adds a term to the gradient and changes both moments. AdamW applies decay separately to the old parameter. Our zero-gradient probe verifies geometric shrinkage for AdamW and a different L2 trajectory. This is a mechanism check, not evidence about prediction accuracy or generalization. It connects the formal update to a numerical behavior we can independently verify.}
+\end{frame}
+
+\tiempo{9:20--10:00}
+\begin{frame}[label=cierre]{Knowing Adam means explaining, testing and revising claims}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.64\textwidth}
+\begin{enumerate}
+\item Direction, raw scale and correction explain each update.
+\item Geometry, tuning and noise determine observed behavior.
+\item Explicit controls can overturn an attractive conclusion.
+\end{enumerate}
+\small Remaining limits: synthetic objectives, finite search, eight independent primary evaluation replicates.
+\end{column}
+\begin{column}{.31\textwidth}
+{\color{teal}\Large\bfseries 24\,512}\par\small optimization runs\par\medskip
+{\color{teal}\Large\bfseries 330}\par timing batches\par\medskip
+\textbf{IEEE report}\par C++17 experiments, statistics and vector figures.
+\end{column}\end{columns}
+\idea{The strongest conclusion is the one that survives the right comparison.}
+\ifdefined\SoloPrincipal
+\small Derivations and detailed evidence: backups in \texttt{presentacion.pdf}.
+\else
+\small\hyperlink{qaindice}{\beamergotobutton{Questions and derivations}}\quad\hyperlink{recursos}{\beamergotobutton{Sources and deliverables}}
+\fi
+\fuente{Run counts describe computational work, not independent statistical observations. No new optimizer or universal winner claimed.}
+\note{Target: 40 seconds. Our goal was to become experts in Adam. We can explain each variable, derive an update, implement it, and investigate a surprising result. The most important revision was scientific: after identifying a sampling defect and an exposure confound, we repeated the comparisons and changed our interpretation. Our implementation, experiments, statistics and figures are native C++17. The study still uses synthetic objectives and a finite search. It supports a reproducible controlled finding, not a universal ranking or a claimed new optimizer. I will now take questions.}
+\end{frame}

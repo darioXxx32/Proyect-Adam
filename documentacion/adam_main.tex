@@ -43,7 +43,7 @@ g_1=4,\qquad\theta_1=2-.1(4)=1.6.
 \end{column}
 \end{columns}
 \idea{Adam changes how we construct the step from the gradient.}
-\fuente{Report §§II and VI. Applications include regression, classification and neural-network training; these are application examples.}
+\fuente{Report: formal problem and experimental scope. Applications include regression, classification and neural-network training; these are application examples.}
 \note{Target: 35 seconds. Before introducing Adam, define what it is trying to do. Theta is a vector of adjustable parameters and the loss is the quantity we want to reduce. The gradient describes how the loss changes locally. Basic gradient descent subtracts a learning-rate-scaled gradient. For theta squared at theta equal to two, the gradient is four and a rate of point one moves to one point six. Adam receives the same kind of gradient, but builds its update using additional memory and coordinate-wise normalization.}
 \end{frame}
 
@@ -94,7 +94,7 @@ A sudden reversal may take time to influence the update.
 \end{column}
 \end{columns}
 \idea{$m_t$ is directional memory, not simply the current gradient.}
-\fuente{Report §II; all moment vectors start at zero. Memory scales are approximations, not hard windows.}
+\fuente{Report: Adam definition; all moment vectors start at zero. Memory scales are approximations, not hard windows.}
 \note{Target: 40 seconds. The first moment is an exponential moving average of gradients. With beta one equal to point nine, the new estimate retains ninety percent of the old estimate and adds ten percent of the current gradient. Gradients pointing in a consistent direction reinforce that direction; alternating gradients are smoothed. This also creates lag after a reversal. The approximate memory scale is ten updates, but observations older than ten are not suddenly deleted. Because the state starts at zero, this estimate has an initialization effect that we will correct shortly.}
 \end{frame}
 
@@ -116,7 +116,7 @@ The scale estimate changes more slowly than the directional estimate.
 \end{column}
 \end{columns}
 \idea{$v_t$ is a raw second moment: it is neither a variance nor a Hessian.}
-\fuente{Report §II. Squaring and square roots are element-wise; no off-diagonal curvature is stored.}
+\fuente{Report: Adam definition. Squaring and square roots are element-wise; no off-diagonal curvature is stored.}
 \note{Target: 40 seconds. Adam's second state is an exponential average of squared gradients. It tracks magnitude separately for every coordinate. A larger denominator reduces that coordinate's update for the same numerator. With beta two equal to point nine nine nine, this estimate has a much longer memory than the first moment. It is a raw second moment, not a variance, because no squared mean is subtracted. It is also not a full Hessian: the state has no off-diagonal terms. This distinction matters when coordinates interact, as they do in Rosenbrock.}
 \end{frame}
 
@@ -134,7 +134,7 @@ m_1&=.4,&v_1&=.016,\\
 \end{align*}
 \idea{Uncorrected moments do not just make the first step smaller.}
 \small Without correction, the first-step magnitude is approximately $3.162\alpha$ for these betas.
-\fuente{Report §II-C and §VIII-B. The statistical derivation assumes stationary first/second moments; correction is not a convergence guarantee.}
+\fuente{Report: initialization correction and mechanism checks. The statistical derivation assumes stationary first/second moments; correction is not a convergence guarantee.}
 \note{Target: 50 seconds. Both estimates start at zero, which reduces their early values. The correction divides out the corresponding geometric initialization factors. In our same theta-squared example, the first raw moments are point four and point zero one six. Correction produces four and sixteen, so Adam moves by almost point one and reaches one point nine. A subtle point is that removing correction does not necessarily make the update smaller: both numerator and denominator change. For these betas the uncorrected first step is about three point one six two times the nominal rate. The expectation argument requires stationary moments; it does not prove convergence on every objective.}
 \end{frame}
 
@@ -150,7 +150,7 @@ m_1&=.4,&v_1&=.016,\\
 \end{align*}
 \idea{Direction $\to$ scale $\to$ corrected, coordinate-wise step.}
 \small Repeat until the experiment's stopping rule or update budget is met.
-\fuente{Formal definition: report §II. Increment the counter before correction; epsilon is outside the square root.}
+\fuente{Formal definition: report, formal Adam definition. Increment the counter before correction; epsilon is outside the square root.}
 \note{Target: 45 seconds. We can now read the complete algorithm without treating any term as a black box. Obtain a gradient at the old parameters, update the two memories, correct their initialization factors, then combine direction and scale to move. The counter starts at one. Epsilon is outside the square root; moving it inside would define a different update. Every operation is coordinate-wise except the shared scalar factors. The optimizer does not decide whether a point is globally optimal. Obtaining gradients, stopping, projection and recording results are handled by the experiment driver.}
 \end{frame}
 
@@ -181,159 +181,8 @@ Our class: $4d$ buffers, including proposed parameters.
 \end{column}
 \end{columns}
 \idea{Iterative, first-order optimization with adaptive diagonal scaling.}
-\fuente{src/final/optimizer.cpp; report §§IV--V. Tests cover gradients, updates, reset and failures. Statistics/figures are also C++17.}
+\fuente{src/final/optimizer.cpp; report: complexity and implementation. Tests cover gradients, updates, reset and failures. Statistics/figures are also C++17.}
 \note{Target: 55 seconds. This excerpt corresponds directly to the equations. Scalar correction factors are computed outside the coordinate loop. The implementation checks dimensions and finite values, and confirms the parameter vector only after every proposed coordinate is valid. Tests verify known steps, finite-difference gradients, resets, invalid inputs and overflows. Adam is iterative first-order optimization with adaptive diagonal scaling. A completed dense update must visit every coordinate, giving linear time and space in best, average and worst cases under our cost model. The minimal state is two moment vectors, but our shared class allocates four buffers. Total optimization time also depends on gradient cost and the number of updates required; this per-step result is not a convergence bound.}
 \end{frame}
 
-\gdef\chapterlabel{INVESTIGATE ADAM}
-\tiempo{5:30--6:15}
-\begin{frame}{We designed experiments to test Adam's mechanisms}
-\begin{columns}[T,onlytextwidth]
-\begin{column}{.48\textwidth}
-\textbf{Questions and controlled problems}\par\medskip
-\small Scale and geometry: quadratics, condition 1000 and Rosenbrock.\par\medskip
-Local versus global solutions: Rastrigin.\par\medskip
-Memory and noise: a periodic sequence and noisy gradients.
-\end{column}
-\begin{column}{.48\textwidth}
-\textbf{A stronger final protocol}\par\medskip
-\small 7 rates $\times$ 4 tuning starts.\par
-Freeze the chosen rate.\par
-Evaluate 20 different starts.\par\medskip
-Measure loss, gradient norm, distance, updates and failures.
-\end{column}
-\end{columns}
-\idea{The alternatives explain Adam: Momentum, AdaGrad, RMSProp and AMSGrad.}
-\small Analytic objectives and synthetic noise; no external dataset or neural-network benchmark.
-\fuente{Report §VI. Same maximum search budget; cap 20\,000 updates. Early stopping means actual work can differ.}
-\note{Target: 45 seconds. After understanding Adam, we can ask focused research questions. Analytic functions give known gradients and solutions. We changed geometry, added local minima, and introduced noise or a prescribed gradient sequence. Compared with the first presentation, we now separate tuning starts from twenty evaluation starts. Every method gets the same candidate rate grid and maximum budget. The alternatives are diagnostic tools: Momentum supplies directional memory, AdaGrad accumulates all squared gradients, RMSProp forgets scale history, and AMSGrad stores a maximum. They help interpret Adam rather than replace it as the topic. We do not claim an application dataset or network-training result.}
-\end{frame}
-
-\tiempo{6:15--7:10}
-\begin{frame}{Adam reaches stationary points without always solving globally}
-\begin{columns}[c,onlytextwidth]
-\begin{column}{.53\textwidth}
-\includegraphics[width=\linewidth]{rastrigin.pdf}
-\small Rastrigin's global minimum is $0$.
-\end{column}
-\begin{column}{.43\textwidth}
-\textbf{Adam on 20 evaluation starts}\par\medskip
-\small\begin{tabular}{lrr}
-\toprule Objective & Stationary & Global\\\midrule
-Quadratic 2D & 20/20 & 20/20\\
-Quadratic 10D & 20/20 & 20/20\\
-Rosenbrock & 20/20 & 20/20\\
-Condition 1000 & 20/20 & 20/20\\
-Rastrigin & 20/20 & \alert{0/20}\\\bottomrule
-\end{tabular}
-\medskip\par
-Rastrigin median loss: $14.43$.\par
-A small gradient can occur in a local basin.
-\end{column}
-\end{columns}
-\idea{Stopping successfully and finding the global minimum are different claims.}
-\fuente{Report §VII; comparison.csv. Stationary: $\norm{\nabla f}<10^{-6}$. Global-value accuracy: $|f|<10^{-8}$.}
-\note{Target: 55 seconds. Focus first on Adam's own results. With rates chosen only on tuning starts, it meets both thresholds on the quadratics and Rosenbrock in all twenty evaluation runs. Rastrigin changes the interpretation: all twenty endpoints have small gradients, yet none meets the global-value threshold. The median loss is fourteen point four three instead of zero. Therefore our stopping flag cannot be presented as proof of global optimization. The other methods in the plot show that the multimodal landscape challenges more than Adam alone. This also explains why a favorable single-start result in the first presentation was insufficient for a general ranking.}
-\end{frame}
-
-\tiempo{7:10--7:45}
-\begin{frame}{A constructed sequence exposes a limit of Adam's memory}
-\begin{columns}[c,onlytextwidth]
-\begin{column}{.49\textwidth}
-\includegraphics[width=\linewidth,height=4.4cm,keepaspectratio,trim=0 0 328.2bp 0,clip]{reddi.pdf}
-\end{column}
-\begin{column}{.47\textwidth}
-\small One gradient of $101$, then one hundred gradients of $-1$; project to $[-1,1]$.
-\medskip\par
-\textbf{After 300\,000 updates}\par
-Adam: $x\approx0.9454$.\par
-AMSGrad: $x\approx-0.9982$.\par
-Best fixed comparator: $x^*=-1$.
-\medskip\par
-\textbf{Mechanism:} Adam can forget a large squared-gradient event; AMSGrad retains a maximum.
-\end{column}
-\end{columns}
-\fuente{Report §IX; reddi.csv, $\beta_2=.99$. A finite diagnostic inspired by Reddi et al., not a universal convergence proof.}
-\note{Target: 35 seconds. This sequence supplies gradients rather than differentiating one fixed smooth objective. Most gradients favor movement in one direction, while rare large events favor the other. Adam's exponentially decaying scale estimate can forget those large events. AMSGrad retains a coordinate-wise maximum and behaves differently. Our finite run ends near opposite sides of the interval. It illustrates a known type of failure mode, not that Adam always fails or AMSGrad always converges. Endpoint accuracy and accumulated online regret are separate; the backup derives that distinction.}
-\end{frame}
-
-\tiempo{7:45--8:45}
-\begin{frame}{Changing Adam's learning rate helps one metric, hurts another}
-\begin{columns}[T,onlytextwidth]
-\begin{column}{.52\textwidth}
-\includegraphics[width=\linewidth]{improvement.pdf}
-\small Noisy quadratics, $\sigma=.1$; the true final loss is measured without noise.
-\medskip\par
-Cosine rate: $\alpha_0\to .01\alpha_0$.\par
-Same starts, noise, initial rate and budget.
-\end{column}
-\begin{column}{.44\textwidth}
-\textbf{Median loss decreases}\par\small\medskip
-Quadratic: $1.96\cdot10^{-5}\to1.91\cdot10^{-6}$\par
-Condition 1000: $8.82\cdot10^{-6}\to9.73\cdot10^{-7}$
-\medskip\par
-\textbf{Mean loss increases}\par\medskip
-Quadratic: $2.19\cdot10^{-5}\to .02845$\par
-Condition 1000: $1.39\cdot10^{-5}\to14.76$
-\medskip\par
-\alert{Only 25 of 40 pairs improve.}
-\end{column}
-\end{columns}
-\idea{We found a median improvement, not a robust overall improvement.}
-\fuente{Report §X; improvement.csv. Initial rate selected using constant-Adam tuning data only. Cosine scheduling is not a new invention.}
-\note{Target: 60 seconds. Can we improve Adam? We tested a known scheduling idea: gradually lower the rate while preserving Adam's moments and bias correction. Under persistent synthetic noise, the median terminal loss decreases by about an order of magnitude on both quadratics. However, only twenty-five of forty paired trials improve. The mean and maximum losses become much worse; one ill-conditioned result exceeds one hundred seventy-four. Reducing the rate before some starts have approached the optimum is a plausible explanation, but not a separately isolated cause. We report the adverse tails instead of selecting only the favorable median. This is a measured tradeoff, not a recommendation to use this schedule unconditionally or a claim that Adam's convergence problems are solved.}
-\end{frame}
-
-\tiempo{8:45--9:20}
-\begin{frame}{AdamW shows why the location of a term matters}
-\begin{columns}[T,onlytextwidth]
-\begin{column}{.48\textwidth}
-\textbf{Adam with an L2 penalty}\par
-\[
-g_t\leftarrow g_t+\lambda\theta_{t-1}
-\]
-\small The penalty enters both moment estimates.
-\medskip\par
-\textbf{AdamW}\par
-\[
-\theta_t\leftarrow\theta_t^{\rm Adam}-\alpha\lambda\theta_{t-1}
-\]
-\small Decay acts separately on the old parameters.
-\end{column}
-\begin{column}{.48\textwidth}
-\includegraphics[width=\linewidth,height=3.35cm,keepaspectratio,trim=0 0 328.2bp 0,clip]{regularization.pdf}
-\par
-\small Zero data gradient: AdamW follows $\theta_t=.999^t\theta_0$ in this probe.
-\end{column}
-\end{columns}
-\idea{Same nominal coefficient does not mean the same adaptive update.}
-\fuente{Report §VIII-C; regularization.csv. This isolates a mechanism; no generalization improvement was measured.}
-\note{Target: 35 seconds. Understanding Adam also means understanding where a modification enters its state. An L2 penalty is added to the gradient, so both moment estimates include it. AdamW applies a separate decay using the old parameter. With zero data gradient, our probe verifies exact geometric shrinkage for AdamW and a different path for L2. This is a clean mechanism check, not a prediction-accuracy experiment. We did not measure generalization or show that the two methods minimize one identical penalized objective.}
-\end{frame}
-
-\tiempo{9:20--10:00}
-\begin{frame}[label=cierre]{Knowing Adam means explaining its decisions and its limits}
-\begin{columns}[T,onlytextwidth]
-\begin{column}{.61\textwidth}
-\textbf{What we can now explain}\par\medskip
-\begin{enumerate}
-\item How direction, scale and initialization correction combine into one update.
-\item Why stationarity, global accuracy and online regret are different outcomes.
-\item Why every proposed improvement needs both favorable and adverse evidence.
-\end{enumerate}
-\end{column}
-\begin{column}{.34\textwidth}
-{\color{teal}\Large\bfseries 1\,985}\par\small optimization runs\par\medskip
-{\color{teal}\Large\bfseries 175}\par timing batches\par\medskip
-\textbf{15-page IEEE report}\par C++17 implementation, analysis and vector figures.
-\end{column}
-\end{columns}
-\idea{Adam is adaptive, but its behavior still depends on the problem and configuration.}
-\ifdefined\SoloPrincipal
-\small Additional derivations and results: backup slides in \texttt{presentacion.pdf}.
-\else
-\small\hyperlink{qaindice}{\beamergotobutton{Questions and derivations}}\quad\hyperlink{recursos}{\beamergotobutton{Sources and deliverables}}
-\fi
-\fuente{Main-run count excludes the additional regularization traces and periodic sequences. No neural-network benchmark or universal guarantee is claimed.}
-\note{Target: 40 seconds. Our aim was to become experts in Adam rather than memorize a library call. We can now explain the role of each state variable, derive an update, implement it, and interpret its failures. The experiments show that adaptive scaling does not remove dependence on rates, geometry, starting points or noise. Stationarity is not global optimality, and a lower median can coexist with severe losses in other runs. The final project supplies a reproducible C++ implementation and evidence, not a universal winner. More extensive tuning, realistic noise and application datasets remain future work. I will now take questions.}
-\end{frame}
+\input{adam_research.tex}

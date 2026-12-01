@@ -1,6 +1,6 @@
 ﻿{
     "report":  "report_final.pdf",
-    "pages":  15,
+    "pages":  14,
     "format":  "IEEEtran conference, 10pt, two columns",
     "analysis_language":  "C++17",
     "statistical_analysis":  "native C++17",
@@ -9,18 +9,17 @@
     "python_files_in_delivery":  0,
     "numerical_tests_passed":  true,
     "result_verification_passed":  true,
-    "optimization_runs":  1985,
-    "timing_batches":  175,
-    "vector_figures":  7,
-    "generated_table_files":  7,
+    "optimization_runs":  24512,
+    "timing_batches":  330,
+    "historical_optimization_runs":  1985,
+    "vector_figures":  10,
+    "generated_table_files":  16,
     "undefined_references":  false,
     "overfull_boxes":  false,
     "all_pages_rendered":  true,
-    "pdf_sha256":  "edf836f4b76fe120683b1cc608ea3cb8d2d7e4d362dcb4468e0cba018f3b80ed",
+    "pdf_sha256":  "9f347a2e6e63a932d953d77fb7d6ff29c3cb07f26aa2c3ef1c9066a8c187da12",
     "github_repository":  "https://github.com/darioXxx32/Proyect-Adam",
     "build_script_publishes_remotely":  false,
     "overleaf_upload_performed":  false,
-    "final_recording_provided":  false,
-    "github_link_in_abstract":  true,
-    "overleaf_manuscript_url":  "https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb"
+    "final_recording_provided":  false
 }

@@ -1,79 +1,62 @@
-﻿# Adam — Project Presentation II
+﻿# Understanding Adam — revised controlled investigation
 
-Final investigation of **Adam (Adaptive Moment Estimation)** for ECMC1018, Analysis of Algorithms, Yachay Tech University.
+Native C++17 experiments, mathematical analysis and a 12–15-page IEEE Conference report. Repository: https://github.com/darioXxx32/Proyect-Adam.
 
-Repository: [darioXxx32/Proyect-Adam](https://github.com/darioXxx32/Proyect-Adam).
+## Deliverables
 
-## Final deliverables
+- [Revised IEEE report](docs/final/report_final.pdf) and [LaTeX entry point](docs/final/report_final.tex).
+- [Overleaf source ZIP](docs/final/overleaf_final.zip): main file `report_final.tex`; includes `revision_body.tex`, IEEEtran, figures and tables.
+- [C++ implementation and reproducibility ZIP](docs/final/implementation_cpp.zip).
+- [English ten-minute talk](documentacion/presentacion_10min.pdf), [complete deck](documentacion/presentacion.pdf), [speaker notes](documentacion/notas.pdf), and [slide source ZIP](documentacion/presentacion_final_fuentes.zip).
+- [Response to scientific review](docs/final/RESPONSE_TO_REVIEW.md) and [requirements audit](docs/final/COMPLIANCE_CHECK.md).
+- [Overleaf workspace](https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb).
 
-- [IEEE report — 15 pages](docs/final/report_final.pdf).
-- [Report LaTeX source](docs/final/report_final.tex).
-- [Overleaf manuscript workspace](https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb).
-- [Report source ZIP for Overleaf](docs/final/overleaf_final.zip): choose `report_final.tex`, compiler pdfLaTeX.
-- [English main presentation — 14 slides, ten-minute plan](documentacion/presentacion_10min.pdf).
-- [Complete presentation — 19 additional Q&A slides](documentacion/presentacion.pdf).
-- [English speaker notes](documentacion/notas.pdf).
-- [Presentation source ZIP for Overleaf](documentacion/presentacion_final_fuentes.zip): choose `presentacion_10min.tex` for the main talk or `presentacion.tex` for the complete version.
-- [Requirement-by-requirement audit](docs/final/COMPLIANCE_CHECK.md).
+## What changed after review
 
-The report defines Adam formally, derives initialization correction, explains the first-order design paradigm, and analyzes best/average/worst time and space. The final study compares Adam with Momentum, AdaGrad, RMSProp, and AMSGrad using a common maximum tuning budget and separate evaluation starts. It adds conditioning, noise, bias-correction ablation, AdamW/L2, online regret, update-only timing and a tested cosine learning-rate modification.
+The old four-point tuning design was almost collinear. The revision uses mt19937 and randomized Latin hypercubes: 24 tuning / 64 held-out starts, with 8 independent evaluation replicates. The primary grid has 11 rates and now includes plain SGD. Further experiments vary betas, noise, dimension, condition and structured rotations. There are 24,512 optimization executions and 330 randomized timing batches; these are work counts, not independent statistical samples.
 
-**All optimization, tuning, numerical verification, statistics, tables and vector figures are native C++17. No Python is required or shipped in the final source archives.** PowerShell orchestrates builds/ZIP creation and LaTeX typesets the documents.
+The central conclusion changed: nominal-rate cosine reproduces severe tails, but a low-exposure constant arm also has tails. Equal-exposure and independently tuned cosine remove that deterioration on the tested noisy quadratics. Equal-exposure cosine wins 61/64 pairs per objective; the conservative cluster sign test with ten-comparison Holm adjustment gives p=0.078125. No significance at 5%, universal ranking or new optimizer is claimed.
 
-## Build and verify
+All numerical experiments, sampling, statistics, verification, tables and vector-PDF figures are **C++17**. No Python is required or included in delivery archives. PowerShell orchestrates builds and packaging; LaTeX typesets documents.
 
-Run commands from the repository root. On Windows with MinGW:
+## Build and reproduce
+
+From the repository root, with MinGW on Windows:
 
 ```powershell
 cmake -S . -B build-final -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
 cmake --build build-final
 ctest --test-dir build-final --output-on-failure
-.\build-final\analyze_results.exe --verify-only
+.\build-final\AdamRevision.exe --verify-only
 ```
 
-On Linux/macOS, omit the generator argument and run `./build-final/analyze_results --verify-only`.
-
-To rerun experiments, execute `AdamAnalysis` from this directory. It writes to `results/cpp/`. Then run `analyze_results` without `--verify-only` to regenerate statistics, tables and figures.
+Saved CSVs are supplied. To regenerate the revised experiment, then regenerate tables and figures:
 
 ```powershell
-.\build-final\AdamAnalysis.exe
-.\build-final\analyze_results.exe
+.\build-final\AdamRevision.exe --run
+.\build-final\AdamRevision.exe --analyze
+.\build-final\AdamRevision.exe --replay
 ```
 
-Re-running timing experiments changes machine-dependent measurements. The narrative timings in the supplied report describe the saved documented run; update them if replacing those measurements.
+`--run` replaces revised optimization and timing data. Machine-dependent timing will change. `--replay` checks selected saved endpoints by reexecuting them; it is author-side reproduction, not third-party certification. On Linux/macOS omit the generator, omit `.exe`, and use `./build-final/AdamRevision`.
 
-## What the evidence says
+`results/revision/` is the current evidence. `results/cpp/` and `docs/archive/report_before_peer_review.pdf` preserve the historical study; `AdamAnalysis` and `analyze_results` reproduce that older protocol. Do not merge its samples into revised inferential statistics.
 
-The verifier checks **1,985 optimization runs and 175 timing batches**, plus baseline traces, regularization and the periodic sequence. Tuning uses seven rates and four starts per configuration; evaluation uses twenty different starts.
-
-Adam reaches the gradient criterion in all twenty deterministic Rastrigin starts but reaches the global-value threshold in none. Cosine scheduling lowers median loss on both noisy quadratics but substantially worsens mean and maximum losses. The report preserves this adverse evidence and does not claim universal superiority, convergence or robust improvement.
-
-The experiments use analytic objectives and synthetic noise. Regression and neural-network training are application examples, not measured dataset results.
-
-## Rebuild the documents without Python
+An optional actual third-party C++ comparison is available:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build_report.ps1
-powershell -ExecutionPolicy Bypass -File .\documentacion\compilar.ps1
+powershell -ExecutionPolicy Bypass -File verify_external_reference.ps1
 ```
 
-The report requires IEEEtran and the slides use Beamer; use pdfLaTeX. Each Overleaf ZIP contains its local figures and tables. The presentation entry point includes `adam_main.tex` and `adam_backup.tex`, which must stay in the project.
+It uses a pinned tiny-dnn revision, checks AdaGrad parity and audits Adam's different epsilon convention. It does not assert that the two Adam formulas are identical.
 
-## Source and data map
+## Documents and provenance
 
-| Location | Purpose |
-|---|---|
-| `src/final/` | Current C++17 optimizers, objectives, runner, analyzer, statistics and PDF renderer |
-| `tests/optimizer_tests_final.cpp` | Mathematical and state-contract checks |
-| `results/cpp/` | Final saved results and verification metadata |
-| `results/c11/` | Optional numerical-reference CSVs |
-| `docs/final/` | Report, sources, native figures/tables and Overleaf/source archives |
-| `documentacion/` | English Adam-first presentation, Q&A, notes and source archive |
+```powershell
+powershell -ExecutionPolicy Bypass -File build_report.ps1
+Copy-Item docs/final/figures/*.pdf documentacion/figuras/ -Force
+Copy-Item docs/final/tables/revision_*.tex documentacion/tablas/ -Force
+powershell -ExecutionPolicy Bypass -File documentacion/compilar.ps1
+```
 
-Earlier C++/C11 implementations are optional reference targets (`BUILD_LEGACY_CPP` and `BUILD_C11_REFERENCE`); the default build is the final native C++ implementation. Historical course materials are not required for the final workflow.
-
-## Submission status
-
-The local deliverables and their checks are recorded in the audit. GitHub's final destination is this repository. The Overleaf ZIP must still be uploaded to the manuscript workspace; a prepared ZIP does not mean an Overleaf update has occurred.
-
-The user confirmed an in-class presentation. The supplied course instructions separately mention a recording, but no direct final-recording URL was provided. The report retains the existing folder with an explicit status note. Moodle upload, oral delivery, recording if required by the instructor, and the deadline from the official class schedule remain student actions.
+The report build uses existing CSVs, runs native checks, compiles and renders the report, and refreshes ZIPs. It does not implicitly rerun all experiments or upload to Overleaf/Moodle. See `results/revision/ARTIFACT.md` for source version and checksums. No archival DOI, third-party reproduction or author-selected code license is invented. Analytic objectives isolate mechanisms; real-data learning and generalization remain outside the measured scope.

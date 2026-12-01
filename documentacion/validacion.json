@@ -11,18 +11,21 @@
     "timing_is_rehearsal_plan":  true,
     "undefined_references":  false,
     "overfull_boxes":  false,
-    "results_origin":  "results/cpp",
+    "results_origin":  "results/revision; historical mechanism probes in results/cpp",
     "numerical_analysis_language":  "C++17",
     "figures_origin":  "native C++ vector PDF",
     "python_required":  false,
     "figure_sha256":  {
-                          "improvement.pdf":  "241418afa5fb7f9fadc6f0dffcbc31ce28d23ee649a0f36c2e8ab2a58a4e9d8d",
-                          "rastrigin.pdf":  "664ebf5e24cbd81965c3604d6f875ce816d80ceb06daa2d2d7918e9b33d3207c",
-                          "reddi.pdf":  "f8a17fe967ffbafd728e0eb9a3b9d061ac68d1dabf7e7fdfe77920b2c98d4837",
-                          "regularization.pdf":  "ccf71814316819d3a382418dbe32be76af613a52f097a2160312463204b93f03",
-                          "rosenbrock.pdf":  "8041c5d9e1b644dff739387f536fe7145817bf4937b66b73e4e59c92fca058ca",
-                          "scaling.pdf":  "68c5a1edd36f9a1635365ee90c1db245df8bab880e06667031446f8cb85c8af3",
-                          "trajectory.pdf":  "489f4623c9c4c5b4a59250b6738c40354d34f0e843808a2091495dc4bdbb7c49"
+                          "improvement.pdf":  "892e86e9cd3a9a4c595a9697993f1aa033267f06504718b6d7dfd3340a092905",
+                          "rastrigin.pdf":  "4a1134bd3ec0ce1c4f39ff6660aef248f2aca38f73f041ef7a67ee617bed8bf0",
+                          "reddi.pdf":  "3d37d5ed5e240f7afd6e7e08a90836308db73f1e8ddb80edda15673309cefb57",
+                          "regularization.pdf":  "00e4c9b5f77eb33e58dacc46c81c9c7843bd38753fa67cbdb354eed5c5e5badf",
+                          "revision_pairs.pdf":  "5659fd5ebfcabd5c15f72560dc31325ad5fb3e541bbb906b1111811582bb29b8",
+                          "revision_regret.pdf":  "01dbd412f6c0a56852dc120e4eab2fe4bd3b5981fdca6a0fd2e6e1bd9038f4b2",
+                          "revision_sampling.pdf":  "d40a5a18a391e6cc307760658e4754d3a625b40deea1a04f9f5f8724eb68d788",
+                          "rosenbrock.pdf":  "3435604662144d87fa84679317d88541babe5b3f940195d93417743668bc965b",
+                          "scaling.pdf":  "0efa271b9f13b5ed1a43a9af92b4dd60e38ac25e951f4bbf35fc917ea7274779",
+                          "trajectory.pdf":  "4a84159ada7019e25ff6187da0e4abf78dcf120ac616457096a21869c11f5fcd"
                       },
-    "full_pdf_sha256":  "66a88b1d2b838e9f9a97a63641a2074a4d33351764aec02712b57455eab5e8d2"
+    "full_pdf_sha256":  "70ee387f830569e49f986af107a1ad012f0eeb2df0caadf75f6aac30f3c23101"
 }

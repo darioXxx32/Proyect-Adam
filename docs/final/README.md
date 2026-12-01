@@ -1,40 +1,11 @@
-# Informe final — Presentación II
+﻿# Revised manuscript
 
-El entregable principal es **report_final.pdf**, de **15 páginas**, en inglés como el manuscrito original, con `IEEEtran` en modo `conference`: dos columnas, 10 puntos, papel carta y márgenes originales.
+`report_final.pdf` is the English IEEE Conference report. `report_final.tex` is its entry point and includes `revision_body.tex`. The final build verifies the required 12–15 pages, references, overflow warnings, rendered pages and source archives.
 
-**Todo el análisis numérico, la verificación, las estadísticas, las tablas y las siete figuras vectoriales se implementan en C++17. No se usa Python en la entrega final.**
+Current experiment: `results/revision/`, generated and analyzed by `AdamRevision` in native C++17. Historical mechanism probes are explicitly identified and remain in `results/cpp/`. See `RESPONSE_TO_REVIEW.md` for the scientific corrections and remaining limitations.
 
-## Archivos
+Upload `overleaf_final.zip` to Overleaf and select **report_final.tex**, pdfLaTeX. Both source files, IEEEtran.cls, generated tables and vector-PDF figures are included. The source contains the user-supplied Overleaf and GitHub links. The build does not upload to the live editing project.
 
-- `report_final.pdf`: informe final.
-- `report_final.tex`: fuente editable.
-- `figures/`: siete PDF vectoriales generados directamente por C++.
-- `tables/`: siete archivos LaTeX generados por el analizador C++ (siete tablas numeradas en total, junto con las tablas escritas en el manuscrito).
-- `overleaf_final.zip`: fuente, clase IEEEtran, figuras, tablas e instrucciones. En Overleaf seleccionar `report_final.tex` y pdfLaTeX.
-- `implementation_cpp.zip`: implementación, analizador nativo, pruebas, resultados y fuentes del informe, sin archivos Python.
-- `validation.json`: resultado de comprobaciones del PDF, pruebas y lenguaje.
-- `LANGUAGE_AUDIT.md`: auditoría que documenta qué se corrigió respecto del flujo anterior.
+`implementation_cpp.zip` contains native source, tests, CSVs, metadata and reproduction instructions. All experiments, statistical analysis and figures use C++17; there is no Python in either delivery archive. PowerShell only orchestrates compilation and ZIP creation.
 
-## Reproducir
-
-Desde la raíz `Adam-Analysis`:
-
-```powershell
-cmake -S . -B build-final -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
-cmake --build build-final
-.\build-final\AdamAnalysis.exe
-.\build-final\analyze_results.exe
-ctest --test-dir build-final --output-on-failure
-```
-
-`AdamAnalysis` ejecuta optimización, búsqueda y mediciones. `analyze_results` hace verificación independiente, estadística y gráficos PDF. Ambos usan C++17 y su biblioteca estándar. No hace falta instalar bibliotecas de gráficos.
-
-Para compilar y empaquetar el informe sin Python: `powershell -ExecutionPolicy Bypass -File .\build_report.ps1`. LaTeX compone el texto; PowerShell solo orquesta herramientas y crea ZIP.
-
-## Cobertura
-
-Definición formal (II), paradigma (III-A), complejidad de mejor/promedio/peor caso de tiempo y espacio (IV), implementación C++ (V), problemas y datos aplicables (VI), resultados ampliados (VII–XI), modificación evaluada (X), validación (XII), reproducción y enlaces (anexos).
-
-Se verifican 1,985 corridas y 175 lotes de tiempo, además de los puntos de las trazas base, AdamW y la secuencia periódica. La propuesta de tasa coseno mejora la mediana pero empeora media y máximos; el informe reporta esa limitación expresamente.
-
-El repositorio final es https://github.com/darioXxx32/Proyect-Adam. El ZIP de Overleaf está preparado para cargar; no se realizó esa subida ni una grabación nueva. Consulta COMPLIANCE_CHECK.md para distinguir materiales preparados de requisitos externos pendientes.
+Build from the repository root with `powershell -ExecutionPolicy Bypass -File build_report.ps1`. It analyzes saved data rather than rerunning optimization. To regenerate the experiment first, run `AdamRevision --run`, then `AdamRevision --analyze`. Timing outputs are machine dependent.
