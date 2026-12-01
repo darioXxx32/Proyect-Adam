@@ -1,0 +1,28 @@
+﻿{
+    "language":  "English",
+    "format":  "LaTeX Beamer, 16:9",
+    "source":  "presentacion.tex",
+    "main_slides":  14,
+    "backup_slides":  19,
+    "full_pages":  33,
+    "notes_pages":  33,
+    "planned_talk_seconds":  600,
+    "planned_questions_seconds":  300,
+    "timing_is_rehearsal_plan":  true,
+    "undefined_references":  false,
+    "overfull_boxes":  false,
+    "results_origin":  "results/cpp",
+    "numerical_analysis_language":  "C++17",
+    "figures_origin":  "native C++ vector PDF",
+    "python_required":  false,
+    "figure_sha256":  {
+                          "improvement.pdf":  "241418afa5fb7f9fadc6f0dffcbc31ce28d23ee649a0f36c2e8ab2a58a4e9d8d",
+                          "rastrigin.pdf":  "664ebf5e24cbd81965c3604d6f875ce816d80ceb06daa2d2d7918e9b33d3207c",
+                          "reddi.pdf":  "f8a17fe967ffbafd728e0eb9a3b9d061ac68d1dabf7e7fdfe77920b2c98d4837",
+                          "regularization.pdf":  "ccf71814316819d3a382418dbe32be76af613a52f097a2160312463204b93f03",
+                          "rosenbrock.pdf":  "8041c5d9e1b644dff739387f536fe7145817bf4937b66b73e4e59c92fca058ca",
+                          "scaling.pdf":  "68c5a1edd36f9a1635365ee90c1db245df8bab880e06667031446f8cb85c8af3",
+                          "trajectory.pdf":  "489f4623c9c4c5b4a59250b6738c40354d34f0e843808a2091495dc4bdbb7c49"
+                      },
+    "full_pdf_sha256":  "be3361860bd992d597768c973d825c66b6df5cb653a27a982e636271e7efc0c0"
+}

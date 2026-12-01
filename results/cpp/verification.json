@@ -1,0 +1,10 @@
+{
+  "language": "C++17",
+  "analysis_language": "C++17",
+  "figure_renderer": "native C++ vector PDF",
+  "python_required": false,
+  "main_experiment_rows": 1905,
+  "schedule_rows": 80,
+  "scaling_rows": 175,
+  "verified": true
+}

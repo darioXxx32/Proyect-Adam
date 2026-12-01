@@ -1,0 +1,50 @@
+﻿% Adam-first English presentation. Main talk: 14 slides / 600 seconds.
+% Content and English speaker notes are split into adam_main.tex and adam_backup.tex.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,graphicx,tikz,listings}
+\usetikzlibrary{arrows.meta,positioning}
+\graphicspath{{figuras/}}
+\definecolor{navy}{HTML}{16283D}
+\definecolor{teal}{HTML}{078778}
+\definecolor{blue}{HTML}{1476B8}
+\definecolor{coral}{HTML}{BD4D28}
+\definecolor{ink}{HTML}{243448}
+\definecolor{muted}{HTML}{64748B}
+\definecolor{paper}{HTML}{F7F9FB}
+\setbeamercolor{normal text}{fg=ink,bg=paper}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{alerted text}{fg=coral}
+\setbeamercolor{block title}{fg=navy,bg=teal!10}
+\setbeamercolor{block body}{fg=ink,bg=white}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize,series=\bfseries}
+\setbeamersize{text margin left=.65cm,text margin right=.65cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\color{teal}\small$\blacktriangleright$}
+\setbeamertemplate{frametitle}{\vspace{.12cm}\insertframetitle\par\vspace{.05cm}{\color{teal}\rule{1.5cm}{1.6pt}}\vspace{.05cm}}
+\newif\ifapoyo\apoyofalse
+\def\tramo{}\def\chapterlabel{UNDERSTAND ADAM}
+\newcommand{\tiempo}[1]{\gdef\tramo{#1}}
+\setbeamertemplate{footline}{\hspace{.65cm}\color{muted}\scriptsize
+ ADAM / \chapterlabel\hfill
+ \ifapoyo Q\&A BACKUP\else\tramo\fi
+ \hfill\ifapoyo p.\,\insertpagenumber\else\insertframenumber\,/\,14\fi\hspace{.65cm}\vspace{.23cm}}
+\newcommand{\fuente}[1]{\par\vfill{\tiny\color{muted}#1}\par}
+\newcommand{\idea}[1]{\par\medskip{\color{teal}\bfseries #1}\par}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\lstset{language=C++,basicstyle=\ttfamily\scriptsize,keywordstyle=\color{blue},commentstyle=\color{muted},breaklines=true,showstringspaces=false,columns=fullflexible}
+\hypersetup{pdftitle={Understanding Adam: From First Principles to Evidence},pdfauthor={Dario Pomasqui},pdfsubject={ECMC1018 Project Presentation II},colorlinks=true,urlcolor=blue,linkcolor=teal}
+\ifdefined\SoloNotas\setbeameroption{show only notes}\else\setbeameroption{hide notes}\fi
+\title{Understanding Adam}
+\author{Dario Pomasqui}
+\institute{Yachay Tech University / ECMC1018}
+\date{Project Presentation II}
+\begin{document}
+\input{adam_main.tex}
+\ifdefined\SoloPrincipal\else\input{adam_backup.tex}\fi
+\end{document}

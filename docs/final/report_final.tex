@@ -1,0 +1,578 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,listings,cite,url}
+\usepackage[hidelinks,breaklinks=true]{hyperref}
+\hypersetup{pdftitle={Understanding Adam: Final Investigation},pdfauthor={Dario Pomasqui},pdfsubject={ECMC1018 Project Presentation II},pdfkeywords={Adam, C++17, IEEE, optimization, complexity}}
+\graphicspath{{figures/}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert_2}
+\lstset{language=C++,basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,showstringspaces=false,frame=single}
+\title{Understanding Adam Through Controlled Experiments:\\Mathematical Analysis, C++ Implementation, and Learning-Rate Tradeoffs}
+\author{\IEEEauthorblockN{Dario Pomasqui}\IEEEauthorblockA{School of Mathematical and Computational Sciences\\Yachay Tech University\\ECMC1018 -- Analysis of Algorithms\\Project Presentation II}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Adam combines directional memory, coordinate-wise scaling, and initialization-bias correction, but none of these mechanisms implies universal convergence or superior performance. This final investigation extends the first presentation with a native C++17 implementation, two additional comparison methods, separate tuning and evaluation starts, ill-conditioned objectives, synthetic gradient noise, controlled ablations, and update-only timing measurements. Adam, Momentum, AMSGrad, AdaGrad, and RMSProp receive the same seven-rate search and four tuning starts per setting, followed by twenty held-out starts. Across 1,985 optimization runs and 175 timing batches, the results distinguish stationarity, global-value accuracy, numerical failure, and computational cost. Adam reaches stationarity in all twenty deterministic Rastrigin evaluations but reaches the global-value threshold in none. On noisy quadratics, cosine decay reduces median terminal loss and improves 25 of 40 pairs, but greatly worsens mean and maximum losses. The report derives the update equations, analyzes best, average, and worst-case costs, validates the implementation against independent calculations, and explains why improvement must be qualified by its metric. The contribution is a reproducible experimental study rather than a new optimizer or a universal convergence claim.
+\end{abstract}
+\begin{IEEEkeywords}
+Adam, adaptive optimization, C++17, AMSGrad, AdaGrad, RMSProp, complexity, cosine decay, reproducibility.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Optimization algorithms are often encountered through a library call, where a learning rate and a short method name conceal several interacting mechanisms. Understanding Adam requires following the state variables, identifying which statistics they estimate, and asking how those estimates affect decisions on different objective landscapes. An algorithm can reduce a loss rapidly, stop near a stationary point, and still fail to solve the global optimization problem. It can also require fewer updates while taking more time per update. These distinctions motivate the present investigation.
+
+The first presentation implemented Adam, Momentum, and AMSGrad on small analytic functions. It established useful correctness checks and illustrated sensitivity to the learning rate, local minima, and a constructed periodic sequence. However, its principal comparisons used one initial point per objective and method-specific rates chosen without an equal search budget. Those experiments described particular configurations; they did not support an intrinsic ranking of optimizers. The final study retains those observations as historical evidence and changes the design of the new comparison.
+
+The final implementation is written in C++17, as required for Project Presentation II. It adds AdaGrad and RMSProp, distinguishes tuning starts from evaluation starts, evaluates twenty starts per selected configuration, introduces a quadratic with condition number 1000, and considers additive gradient noise. Two mechanism probes examine bias correction and regularization. A further experiment evaluates whether a decreasing learning rate can improve Adam's terminal accuracy under persistent noise. All reported final tables and figures come from the native C++ implementation.
+
+The investigation is organized around four questions. First, how do directional memory and adaptive scaling behave across isotropic, coupled, ill-conditioned, and multimodal objectives? Second, which conclusions change when a fixed-start comparison is replaced by a common tuning protocol and held-out starts? Third, what do bias correction and decoupled regularization change independently of the method name? Fourth, can a specific, reproducible modification improve a declared metric without changing the asymptotic update cost?
+
+The principal contribution is methodological: the report connects equations, implementation, and evidence closely enough that a reader can identify what was computed and what each result means. It does not introduce cosine decay, AMSGrad, or AdamW as new inventions. It also does not treat analytic functions with synthetic noise as substitutes for real minibatch neural-network training. The scope is deliberately narrow enough for independent checking while broad enough to expose several important failure modes.
+
+\section{Formal Problem and Algorithm Definition}
+\subsection{Deterministic and Stochastic Objectives}
+Let $f:\R^d\rightarrow\R$ be a differentiable objective and let $\theta_t\in\R^d$ denote the parameter vector after $t$ updates. In deterministic experiments, the supplied gradient is
+\begin{equation}
+g_t=\nabla f(\theta_{t-1}).
+\end{equation}
+In a stochastic formulation, the objective may instead be written as $f(\theta)=\E_\xi[\ell(\theta;\xi)]$, where $\xi$ represents a sampled observation or minibatch. A gradient estimator is then computed from the current sample. An unbiasedness assumption, when needed for a theoretical argument, must be stated as a conditional expectation given the history; it is not an automatic property of every data pipeline.
+
+The noisy benchmark uses a simpler controlled model,
+\begin{equation}
+g_t=\nabla f(\theta_{t-1})+\zeta_t,
+\end{equation}
+where the coordinates of $\zeta_t$ are generated from a symmetric uniform distribution with standard deviation $\sigma$. The objective and the gradient norm reported at an endpoint are reevaluated without noise. Consequently, an observed improvement refers to optimization of the known underlying function rather than to a noisy loss measurement.
+
+The goal of each analytic experiment is to approach a known minimum or to meet a declared stationarity criterion within an update budget. These are different goals on a nonconvex function. For example, a method can satisfy $\norm{\nabla f}<10^{-6}$ on Rastrigin and remain far from its global minimizer. The report therefore records the objective, gradient norm, and distance rather than relying on a single convergence flag.
+
+\subsection{Adam as a State Transition}
+Adam was introduced by Kingma and Ba as a first-order stochastic optimization method based on adaptive moment estimates \cite{kingma}. Its state consists of the first-moment vector $m_t$, second raw-moment vector $v_t$, and scalar update counter. With $m_0=v_0=0$, the recurrence is
+\begin{align}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,\label{eq:m}\\
+v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t\odot g_t,\label{eq:v}\\
+\widehat m_t&=\frac{m_t}{1-\beta_1^t},\qquad
+\widehat v_t=\frac{v_t}{1-\beta_2^t},\label{eq:correct}\\
+\theta_t&=\theta_{t-1}-\alpha_t
+\frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon}.\label{eq:update}
+\end{align}
+The product, square root, and division are coordinate-wise. Valid configuration values satisfy $\alpha_t>0$, $0\leq\beta_1,\beta_2<1$, and $\epsilon>0$. The constant-rate experiments set $\alpha_t=\alpha$. The proposed scheduling experiment changes only that scalar rate.
+
+The update counter is incremented before evaluating the correction factors. This avoids the undefined factors at $t=0$. Epsilon is placed outside the square root throughout the implementation. Moving it inside would change the algorithm, particularly when squared-gradient estimates are small. Both details are part of the formal definition and are tested rather than left to library conventions.
+
+Equations~\eqref{eq:m}--\eqref{eq:update} also specify the interface contract. The optimizer receives a gradient vector and updates parameters; it does not determine how a gradient is obtained or whether the objective is convex. Projection, stopping, logging, and data sampling belong to the experiment driver. This separation makes the periodic sequence compatible with the same optimizer even though its gradient is not obtained from one fixed smooth objective.
+
+\subsection{Deriving the Initialization Correction}
+Expanding the first-moment recurrence gives
+\begin{equation}
+m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i.
+\end{equation}
+For a stationary gradient sequence with $\E[g_i]=\mu$, linearity of expectation and the finite geometric sum imply
+\begin{equation}
+\E[m_t]=\mu(1-\beta_1^t).
+\end{equation}
+Division by $1-\beta_1^t$ removes this initialization factor. The same argument applies to the second raw moment if its expectation remains fixed. The derivation concerns the effect of zero initialization under the stated model. It does not make the moving estimate an unbiased description of an arbitrarily changing gradient distribution.
+
+There is a useful exact special case. If every supplied gradient equals a fixed vector $g$, then $m_t=(1-\beta_1^t)g$ and $v_t=(1-\beta_2^t)g^2$. Bias correction recovers $g$ and $g^2$ at every step. Ignoring epsilon, each nonzero coordinate then moves by approximately $\alpha_t\operatorname{sign}(g_i)$. The update is not simply gradient descent with the original gradient magnitude.
+
+The second statistic is a raw second moment, not a variance. A variance would subtract a squared mean estimate. Calling $v_t$ a variance can obscure the role of persistent nonzero gradients. Similarly, a coordinate-wise denominator is not a full curvature matrix: it has no off-diagonal terms and cannot represent all coordinate interactions in Rosenbrock's curved valley.
+
+\subsection{Memory Horizons and Scaling}
+An exponential average gives an observation $k$ updates in the past a weight proportional to $\beta^k$. The approximate memory scale is $1/(1-\beta)$; the half-life is $\log(1/2)/\log(\beta)$. For $\beta_1=0.9$ and $\beta_2=0.999$, the approximate windows are 10 and 1000 updates, while the half-lives are about 6.58 and 692.8. These numbers explain why the direction and scale can respond at different speeds.
+
+A long second-moment memory can smooth isolated fluctuations, but can also preserve a large denominator after the gradient scale changes. Conversely, a short memory reacts quickly and may forget a rare large event. The periodic experiment specifically exposes the consequences of forgetting. These are mechanisms to investigate, not universal arguments for increasing or decreasing either coefficient.
+
+Positive multiplication of a supplied gradient sequence by a constant approximately cancels between corrected first and second moments when epsilon is negligible. Epsilon prevents exact cancellation in small-gradient coordinates. This limited statement about rescaling a gradient sequence must not be confused with invariance to arbitrary transformations of the optimization variables or objective geometry.
+
+\section{Design Paradigm and Comparison Methods}
+\subsection{Algorithmic Paradigm}
+Adam is an iterative, first-order optimization algorithm with stateful adaptive preconditioning. It repeatedly obtains a local gradient and applies a coordinate-wise state transition. It is not divide-and-conquer: the parameter vector is not recursively split into independently solved subproblems. It is not dynamic programming: the state summarizes recent statistics rather than tabulating optimal solutions to overlapping subproblems. Although each coordinate update uses local quantities, the algorithm is not a globally optimal greedy procedure.
+
+The optimizer's diagonal state can be interpreted as a changing scale for the direction vector. That interpretation is useful but incomplete: the numerator also depends on history, so the direction need not coincide with the current negative gradient. A denominator that does not decrease is therefore not enough by itself to prove that the full step decreases the current objective.
+
+\subsection{Momentum}
+The implemented heavy-ball form uses
+\begin{align}
+u_t&=\beta_1u_{t-1}+g_t,\\
+\theta_t&=\theta_{t-1}-\alpha u_t.
+\end{align}
+It provides a directional-memory baseline without adaptive coordinate normalization. The final implementation stores the unscaled velocity $u_t$. The original implementation stored $\alpha u_t$, which is equivalent for a fixed rate and zero initial state. An experiment with changing rates would have to distinguish these conventions explicitly.
+
+Momentum is a meaningful comparator because a favorable result for Adam on an isotropic quadratic cannot automatically be attributed to the value of adaptive scaling. If all directions have equal curvature, directional accumulation alone can already be effective. The present comparison asks what additional normalization changes under the declared rates and starts.
+
+\subsection{AdaGrad and RMSProp}
+AdaGrad accumulates squared gradients,
+\begin{equation}
+s_t=s_{t-1}+g_t^2,\qquad
+\theta_t=\theta_{t-1}-\alpha\frac{g_t}{\sqrt{s_t}+\epsilon}.
+\end{equation}
+The accumulated denominator retains the complete history. This is the central contrast with an exponential average. AdaGrad's original adaptive subgradient framework is broader than this elementary unconstrained implementation \cite{duchi}; the project uses the explicitly stated diagonal form.
+
+RMSProp replaces cumulative squared gradients with an exponential average and uses the current gradient in the numerator. The tested variant is uncentered, has no additional momentum, and uses $\beta_2=0.9$, following the mechanism described in Hinton's lecture notes \cite{hinton}. It is not a library-specific centered or momentum-enhanced variant. Adam uses $\beta_2=0.999$ here, so the comparison changes both the directional mechanism and the scale-memory setting. It is a comparison of declared configurations, not a pure ablation of the first moment.
+
+These methods help separate three memory choices: keeping all squared gradients, exponentially forgetting them, and also smoothing direction. A single experiment cannot isolate every choice simultaneously. The separate Adam bias-correction ablation addresses one narrower mechanism while leaving the main five-method comparison interpretable as a practical configuration comparison.
+
+\subsection{AMSGrad}
+The implemented AMSGrad uses the uncorrected-moment formulation:
+\begin{align}
+v_t^{\max}&=\max(v_{t-1}^{\max},v_t),\\
+\theta_t&=\theta_{t-1}-\alpha\frac{m_t}{\sqrt{v_t^{\max}}+\epsilon}.
+\end{align}
+The maximum is coordinate-wise and is applied after the current raw second moment has been computed. Reddi, Kale, and Kumar introduced AMSGrad in their analysis of a convergence problem in Adam \cite{reddi}. The present implementation states its moment convention because other implementations combine a maximum with additional bias correction.
+
+At a fixed rate the denominator cannot decrease. This prevents one particular type of growing effective scale after a large gradient event has been forgotten by an exponential average. However, a first-moment numerator can still vary, and convergence results require assumptions beyond a nondecreasing denominator. The experiment is not interpreted as a proof that AMSGrad solves every smooth or stochastic problem.
+
+\section{Mathematical and Complexity Analysis}
+\subsection{Cost Model}
+The basic cost model treats arithmetic on double-precision values as constant time and takes the parameter dimension $d$ as the input-size variable. Gradient computation is a separate cost $G(d)$, or $G(B,d)$ for a minibatch of size $B$. This separation prevents an optimizer benchmark from being mistaken for an end-to-end training benchmark.
+
+In one valid update, Adam checks two input vectors, updates a constant number of scalars per coordinate, evaluates one coordinate-wise square root, forms a proposed parameter, and copies the accepted proposal. Powers for bias correction are computed once per update, outside the coordinate loop. The work is bounded above by a constant multiple of $d$ and below by the need to read and update all dense coordinates. Thus the time for one completed dense update is $\Theta(d)$.
+
+The same reasoning applies to the other implemented methods. Momentum has fewer arithmetic operations; AMSGrad adds a maximum; AdaGrad and RMSProp omit the directional average. These differences change constants, not the asymptotic order. The cosine schedule adds one scalar trigonometric calculation per update, so its cost is $\Theta(d+1)=\Theta(d)$ for $d\geq1$.
+
+\subsection{Best, Average, and Worst Cases}
+For a completed dense update of a fixed dimension, there is no data-dependent shortcut in the coordinate loop. The best, average, and worst-case time are all $\Theta(d)$, and the allocated auxiliary space is $\Theta(d)$. An invalid input rejected at its first coordinate can return earlier; that is a failed call, not a cheaper completed Adam update. Sparse or compressed implementations would require a different representation and cost model.
+
+For an entire optimization run, let $K$ be the number of accepted updates before stopping and let $T$ be the cap. There are up to $K+1$ objective evaluations because the initial and terminal states are evaluated. With fixed-size scalar bookkeeping, the cost is
+\begin{equation}
+\Theta\big((K+1)G(d)+Kd+d\big),\qquad 0\leq K\leq T.
+\end{equation}
+The extra $d$ includes initialization and state allocation. If the starting point already meets tolerance, the best case is $\Theta(G(d)+d)$ with zero updates. The capped worst case is $\Theta((T+1)G(d)+Td)$. An average-case bound requires a distribution over functions, starts, gradients, and stopping outcomes. Under a declared model it can be expressed using $\E[K]$; there is no justified universal numerical value for that expectation in this project.
+
+\begin{table}[t]
+\caption{Dense-update complexity and mathematical state}
+\label{tab:complexity}
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Method & Step time & Minimal state & Buffers\\
+\midrule
+Momentum & $\Theta(d)$ & $d$ & $4d$\\
+AdaGrad & $\Theta(d)$ & $d$ & $4d$\\
+RMSProp & $\Theta(d)$ & $d$ & $4d$\\
+Adam & $\Theta(d)$ & $2d$ & $4d$\\
+AMSGrad & $\Theta(d)$ & $3d$ & $4d$\\
+Adam + cosine & $\Theta(d)$ & $2d+O(1)$ & $4d$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The comparison's empirical iteration medians are observations under the selected starts, not proofs of an average-case complexity class. Likewise, the smallest and largest measured times are finite sample statistics rather than the theoretical best and worst cases. Table~\ref{tab:complexity} concerns one completed dense update only.
+
+\subsection{Space, Logging, and Search Cost}
+The mathematical state of Adam is two vectors and a scalar counter. The actual C++ class allocates four vectors of length $d$: first moment, second moment, historical maximum, and proposed parameters. This uniform layout simplifies method comparison and allows parameters to be committed only after every proposed coordinate is finite. Some buffers are unused for some methods. The allocated element payload is therefore $4d\,\mathrm{sizeof(double)}=32d$ bytes in the tested environment, plus vector objects, allocator metadata, and scalar fields.
+
+The parameter and gradient vectors belong to the driver and add another $2d$ elements. Trace storage is streamed to disk rather than held as a complete trajectory in memory. A trace recorded every $q$ updates uses approximately $O((T/q+1)d)$ scalar entries on disk. It does not increase the optimizer's in-memory state to $O(Td)$. Statements about auxiliary optimizer space should identify whether the caller's vectors and output files are included.
+
+For $A$ methods, $L$ learning rates, $S$ tuning starts, and $H$ evaluation starts, the main comparison uses $A(LS+H)$ runs per objective/noise setting. The fixed study has $A=5$, $L=7$, $S=4$, and $H=20$, or 240 runs per setting. There are seven such settings, giving 1680 tuning/evaluation runs. Including 25 baselines, 200 ablation runs, and 80 schedule runs gives 1985 optimization runs. The regularization traces, periodic sequences, and 175 timing batches are additional experiments with their own budgets.
+
+This accounting matters because tuning itself can be expensive. An optimizer that appears inexpensive after its rate has been selected may have required substantial search. Equalizing the maximum search budget is an explicit design choice; it does not imply equality of the actual executed operations when early stopping occurs.
+
+\subsection{Geometry and Conditional Convergence}
+The analytic objectives make several geometric facts directly checkable. For $f(x)=\sum_i x_i^2$, the Hessian is $2I$ and the condition number is one. For $f(x,y)=x^2+1000y^2$, the Hessian has eigenvalues 2 and 2000, so the condition number is 1000. For ordinary gradient descent on this quadratic, the coordinate recurrence is $(1-\alpha\lambda_i)x_i$, giving the stability condition $0<\alpha<2/2000$. This derivation is for ordinary gradient descent, not a theorem for Adam.
+
+Momentum has a different stability relation. Along an eigendirection with curvature $\lambda$, its parameter recurrence is
+\begin{equation}
+x_t=(1+\beta_1-\alpha\lambda)x_{t-1}-\beta_1x_{t-2}.
+\end{equation}
+For $0\leq\beta_1<1$, requiring the roots to lie inside the unit disk yields $0<\alpha\lambda<2(1+\beta_1)$. With $\beta_1=0.9$ and $\lambda=2000$, the bound is $\alpha<0.0019$. The untuned baseline uses 0.01 and becomes numerically non-finite; the tuned rate 0.001 lies within this quadratic stability interval. This is a concrete explanation connecting an observed failure to the declared recurrence.
+
+Adam's denominator depends on the evolving gradient sequence, so its dynamics are nonlinear even on a quadratic. The preceding scalar characteristic-polynomial argument does not transfer directly. A small objective in a finite experiment cannot establish a rate such as linear convergence for all starts or all hyperparameters. On nonconvex functions, smoothness alone also does not imply global optimality of stationary points.
+
+The original Adam paper analyzes regret under stated online assumptions, while later work identifies a limitation and provides counterexamples \cite{kingma,reddi}. The appropriate conclusion here is conditional: theoretical guarantees must be read with their exact assumptions, and the present fixed-rate finite runs neither prove nor disprove every convergence theorem. Section~\ref{sec:periodic} separates endpoint behavior from online regret explicitly.
+
+\section{Implementation in C++17}
+\subsection{Architecture and Data Representation}
+The final source is located in \texttt{src/final/}. The optimizer header defines a method enumeration and an \texttt{Optimizer} class with private state. The implementation stores moments and proposed parameters in \texttt{std::vector<double>}, using resource acquisition and release through standard containers. Constructor checks reject invalid dimensions, rates, moment coefficients, epsilon, and decay. The class has no dependency on the earlier C implementation.
+
+Objective functions are separate from optimizer transitions. They return the objective and fill a preallocated gradient vector. The driver handles starting points, rate search, noise, stopping, projection, CSV output, and timing. This arrangement makes all methods consume the same gradient implementation and prevents optimizer-specific derivatives from changing the problem being compared.
+
+The CMake default target \texttt{AdamAnalysis} compiles the final C++17 program. Earlier C++ and C11 sources remain optional reference targets. Their output directories are separate, so running the final suite does not silently replace the first presentation's CSV files. The final report uses only \texttt{results/cpp/}; the C11 results serve as an independent numerical cross-check for the overlapping experiments.
+
+\subsection{Order of Operations and Failure Semantics}
+Each call checks matching vector lengths and finite inputs before incrementing the counter. It computes scalar correction factors once, scans coordinates, and writes proposed parameters into a temporary vector. Only after all coordinates pass finite-value checks is that vector copied into the caller's parameters. The first and second moments may already have changed if an overflow is detected partway through a call; therefore the contract requires resetting or discarding the optimizer after such a failure.
+
+The driver discards a failed optimizer and records a numerical-failure stopping reason. It does not label a failed run as converged or continue with partially updated state. Failures of allocation or invalid program configuration are treated as fatal execution errors rather than as poor optimization scores. A trace or summary that cannot be written also causes a nonzero process exit.
+
+The driver evaluates the state at update count $t$ before deciding whether another update is permitted. At the cap it records the terminal state and performs no extra update. This avoids an off-by-one ambiguity in which a program prints a state from $T$ steps while actually taking $T+1$. Baseline traces contain the initial point and the final point even when stopping does not coincide with the regular logging interval.
+
+The following excerpt shows how the mathematical recurrence maps to the final class. Checks and method-specific branches are omitted from the excerpt, not from the implementation.
+\begin{lstlisting}
+++t_;
+const double bc1 = 1-std::pow(beta1_, double(t_));
+const double bc2 = 1-std::pow(beta2_, double(t_));
+for (std::size_t i=0; i<n_; ++i) {
+  m_[i] = beta1_*m_[i] + (1-beta1_)*g[i];
+  v_[i] = beta2_*v_[i] + (1-beta2_)*g[i]*g[i];
+  next_[i] = x[i] - rate*(m_[i]/bc1)
+            /(std::sqrt(v_[i]/bc2)+epsilon_);
+}
+std::copy(next_.begin(), next_.end(), x.begin());
+\end{lstlisting}
+
+\subsection{Reproducible Randomness}
+The driver uses a fixed-width 32-bit linear congruential generator rather than the platform's \texttt{rand()}. The recurrence is $s\leftarrow1664525s+1013904223$ modulo $2^{32}$, and the generated uniform value is $(s+0.5)/2^{32}$. The constants and transformation are recorded to make the exact initial vectors and noise streams reproducible across implementations with the specified integer behavior.
+
+Tuning start $i$ uses seed $12345+7919i$; evaluation start $i$ uses $98765+7919i$. Each coordinate is mapped to $[-5,5]$, except Rosenbrock, which uses $[-2,2]$. These deterministic pseudo-random designs are not a guarantee of independent ideal random samples. They specify a controlled distributional design whose limitations are acknowledged when interpreting the finite experiment.
+
+Noise seeds are $100+i$ for tuning and $200+i$ for evaluation. For each coordinate, $\zeta=\sigma\sqrt{3}(2U-1)$, which has zero mean and variance $\sigma^2$ under an ideal uniform source. Methods with the same objective, start, and update index receive the same generated perturbation. Pairing reduces an avoidable difference in the noise realization, although their parameter-dependent true gradients differ along their distinct trajectories.
+
+\section{Problems, Data, and Experimental Protocol}
+\subsection{Why Analytic Benchmarks Are Appropriate Here}
+The dataset for this investigation is a collection of generated objective/initial-state/noise instances and their recorded optimization traces. No external training dataset is used. Analytic functions provide known minimizers, exact gradients, and controlled changes in geometry. This makes them suitable for an algorithm-analysis project and allows verification that would be harder for a large neural model.
+
+The scope differs from an application benchmark. Results on these functions do not establish validation accuracy, generalization, robustness to minibatch construction, or performance on sparse features. The original proposal mentioned neural architectures and datasets; those application experiments were not implemented and are not claimed as completed. Instead, the final study explicitly answers narrower mechanistic questions and reports the resulting evidence in full.
+
+Examples of problems Adam can address include least-squares regression, logistic regression, and differentiable neural-network training. For a batch least-squares objective $\frac{1}{2B}\norm{X\theta-y}^2$, the gradient is $X^\top(X\theta-y)/B$, costing $\Theta(Bd)$ for a dense design matrix. Adam adds a $\Theta(d)$ state update. For logistic regression, the gradient has the analogous form $X^\top(p-y)/B$ with sigmoid probabilities. These are application examples explaining the gradient interface, not additional empirical results in this report.
+
+\subsection{Objective Definitions and Known Solutions}
+The isotropic quadratics use $f(x)=\sum_{i=1}^d x_i^2$ for $d=2$ and $d=10$. Their gradient is $2x$ and their unique minimizer is the origin. The identity $\norm{\nabla f}=2\norm{x}$ links two independently logged metrics and is useful for verification.
+
+The ill-conditioned quadratic is $f(x,y)=x^2+1000y^2$, with gradient $(2x,2000y)$ and minimum zero at the origin. It changes curvature without adding local minima. A difference between this objective and the isotropic quadratic can therefore be discussed without conflating conditioning and multimodality.
+
+Rosenbrock is
+\begin{equation}
+f(x,y)=(1-x)^2+100(y-x^2)^2,
+\end{equation}
+with gradient $(-2(1-x)-400x(y-x^2),\,200(y-x^2))$ and global minimum zero at $(1,1)$. Its narrow curved valley couples the coordinates. It tests behavior that diagonal normalization cannot describe simply as independent axes of fixed curvature.
+
+Rastrigin is evaluated in two dimensions:
+\begin{equation}
+f(x)=\sum_{i=1}^2\left[x_i^2+10(1-\cos(2\pi x_i))\right].
+\end{equation}
+Its gradient coordinate is $2x_i+20\pi\sin(2\pi x_i)$. Each summand is nonnegative, and equality requires $x_i=0$, giving the known global minimum zero at the origin. The oscillatory terms create other stationary points. This makes it a direct test of the difference between stationarity and global-value accuracy.
+
+\subsection{Baseline and Held-Out Design}
+The baseline repeats a fixed-start configuration for all five methods. The two-dimensional quadratic and ill-conditioned objective start at $(5,-3)$; the ten-dimensional vector is $(5,-3,2,-4,1,-2,3,-1,4,-5)$. Rosenbrock starts at $(-1.5,2)$ and Rastrigin at $(2.5,2.5)$. These runs preserve a connection to the first presentation and provide full traces. They are not used to choose the main evaluation rates.
+
+For the principal comparison, each method receives the same candidate rates: $10^{-4}$, $5\times10^{-4}$, $10^{-3}$, $5\times10^{-3}$, $10^{-2}$, $5\times10^{-2}$, and $10^{-1}$. Every rate is evaluated at four common tuning starts. The selected rate minimizes
+\begin{equation}
+J(\alpha)=\frac{1}{4}\sum_{i=0}^{3}\log(1+\max(0,f_{i,\alpha}^{\rm final})).
+\end{equation}
+A numerically failed run receives a score of $10^6$ instead of its loss. The maximum with zero only protects the score against tiny negative roundoff; all objective definitions are mathematically nonnegative. Exact ties retain the first rate in increasing grid order.
+
+The chosen rate is then frozen and evaluated on twenty different starts. The score prioritizes terminal loss, not iteration count or elapsed time. A method with an excellent final loss and a long trajectory may therefore be selected over one that terminates faster. This objective must be kept in mind when reading iteration comparisons.
+
+The cap is 20,000 updates. Without noise, the run may stop when the true gradient norm is below $10^{-6}$. With noise, the full cap is used because occasional small gradients are an unreliable stopping rule under persistent perturbations. Noise is tested only on the two-dimensional isotropic and ill-conditioned quadratics at $\sigma=0.1$. Together with five noiseless objectives, these form seven objective/noise settings.
+
+\begin{table*}[t]
+\caption{Rates selected exclusively on four tuning starts per setting. The five-method search uses the same grid and maximum update budget; only $\alpha$ is tuned.}
+\label{tab:rates}\centering\small
+\input{tables/rates.tex}
+\end{table*}
+
+\subsection{Metrics and Reporting}
+Each result records the objective, true gradient norm, distance to the known minimizer, accepted updates, rate, moment coefficients, epsilon, noise level, cap, and stopping reason. A point is marked stationary if its finite gradient norm is below $10^{-6}$. Global-value success means $|f|<10^{-8}$ and a non-failed finite run. The latter is a value-tolerance criterion, not an exact certificate that coordinates equal the minimizer.
+
+For twenty held-out starts, the report uses the median and interquartile range (IQR). Quartiles are computed using the inclusive linear-interpolation convention. The IQR is the upper minus lower quartile; it is not a confidence interval. Counts are reported with denominator twenty, and no significance claim is made from their apparent separation.
+
+Per-run \texttt{cpu\_ms} uses \texttt{clock()} and is retained as a platform-dependent diagnostic. It is not used to rank end-to-end runtime. A separate microbenchmark uses a steady clock, no file output inside the timed region, and repeated batches. This separation addresses the first presentation's measurement limitation instead of reinterpreting old one-run times as robust evidence.
+
+\section{Expanded Deterministic Results}
+\subsection{Isotropic Quadratics}
+Table~\ref{tab:deterministic} reports the full deterministic held-out comparison. On both isotropic quadratics, Adam, Momentum, AMSGrad, and AdaGrad reach both thresholds on twenty of twenty starts. RMSProp does not reach the gradient threshold at the selected constant rate. Its final objective is approximately $1.25\times10^{-7}$ in two dimensions and $6.25\times10^{-7}$ in ten dimensions.
+
+The selected two-dimensional Adam rate is 0.05, with median 314 updates; Momentum uses 0.05 with median 249; AMSGrad uses 0.1 with median 269; AdaGrad uses 0.1 with median 4135.5. These values are directly conditional on the stopping criterion and tuning score. When several rates reach nearly identical small losses, minute differences in the last recorded value can decide the selected rate even though the practical quality is essentially the same.
+
+The isotropic case is a useful correctness and stopping test but a weak justification for adaptive scaling. Every direction has equal curvature. Similar success across several methods is therefore unsurprising and does not demonstrate that the extra state of Adam is always necessary. The ten-dimensional experiment changes the number of coordinates, not the underlying conditioning.
+
+The loss differences near the stopping threshold should not be exaggerated. On a quadratic, the first time a gradient falls below tolerance can vary within a narrow interval of tiny losses. Reporting that one method's median is numerically smaller at that stopping point is not the same as demonstrating a meaningful application-level improvement.
+
+\begin{table*}[t]
+\caption{Deterministic evaluation on twenty held-out starts per objective. Stationary: $\norm{\nabla f}<10^{-6}$. Global: $|f|<10^{-8}$. Rates are from Table~\ref{tab:rates}. Zero numerical failures occurred in these held-out runs.}
+\label{tab:deterministic}\centering\small
+\input{tables/deterministic.tex}
+\end{table*}
+
+\subsection{Coupled Geometry: Rosenbrock}
+Adam, Momentum, and AMSGrad reach stationarity in all twenty held-out Rosenbrock runs. Their median losses are approximately $1.14\times10^{-12}$, $1.25\times10^{-12}$, and $1.19\times10^{-12}$. AdaGrad reaches stationarity in three starts and the global-value threshold in four, with median final objective about 0.01062. RMSProp's median objective is approximately $5.63\times10^{-5}$ without stationary endpoints.
+
+Figure~\ref{fig:rosenbrock} shows distributions rather than a single successful trajectory. AdaGrad's spread is substantial: some starts reach a small value, while others remain noticeably farther away under the budget. Accumulated early squared gradients can make its later steps conservative, which is a plausible mechanism consistent with its recurrence. The experiment does not isolate that explanation from all alternatives, including the rate grid and the specific start distribution.
+
+The fixed-start traces in Fig.~\ref{fig:trajectory} provide complementary evidence. They show the temporal behavior of declared baseline configurations, whereas the box plot shows final losses after independent tuning and evaluation. These figures answer different questions and should not be combined into a single method ranking. In particular, the baseline uses method-specific rates inherited from the first presentation rather than the held-out selected rates.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{rosenbrock.pdf}
+\caption{Rosenbrock final-loss distributions after training-only rate selection. The vertical scale is logarithmic; box plots summarize twenty held-out starts.}
+\label{fig:rosenbrock}
+\end{figure}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{trajectory.pdf}
+\caption{Fixed-start Rosenbrock traces at baseline rates. These traces illustrate dynamics and are not the tuned twenty-start comparison.}
+\label{fig:trajectory}
+\end{figure}
+
+\subsection{Conditioning and Numerical Failure}
+On $x^2+1000y^2$, Adam, Momentum, AMSGrad, and AdaGrad achieve both endpoint thresholds in twenty of twenty tuned evaluation starts. Adam and AMSGrad select 0.1; Momentum selects 0.001. The different nominal rates reflect the different update formulas. A scalar rate suitable for one method cannot be transferred directly to another and interpreted as an equal effective step.
+
+The untuned baseline is particularly informative. Momentum at 0.01 produces a non-finite objective after 122 accepted updates. The program records failure instead of silently skipping an update or reporting success. The scalar stability analysis predicts that 0.01 is outside the interval for the highest-curvature direction. The tuned rate is within that interval and avoids the failure on the reported held-out starts.
+
+This pair of observations shows why failed configurations belong in a meaningful study. Removing the unstable run would hide an important consequence of rate choice; presenting it alone would unfairly characterize the optimizer. Reporting both the fixed configuration and the tuning protocol gives a more complete account of stability.
+
+\subsection{Multimodality: Rastrigin}
+Rastrigin changes the interpretation of convergence. Adam and AMSGrad reach the gradient threshold on all twenty evaluation starts, yet neither reaches the global-value threshold. Their median losses are about 14.43. AdaGrad is stationary in seventeen starts and also has no global successes. RMSProp does not reach stationarity, although its loss distribution lies in similar local basins.
+
+Momentum selects a rate of 0.01 based on the four tuning starts. On the held-out starts its median loss rises to about 32.30, and none of those runs reaches stationarity. This is an observed weakness of that selected configuration, not a proof that Momentum is generally worse at finding Rastrigin's global basin. The first presentation's favorable single-start Momentum result does not survive as a general conclusion under the changed evaluation design.
+
+Figure~\ref{fig:rastrigin} makes the dispersion visible. Equal search budgets do not guarantee equal tuning reliability. Four starts may select a rate whose behavior is fragile elsewhere. The appropriate response is to report this outcome, not to revisit the held-out data and retrospectively choose a more favorable rate. Such retuning would invalidate the separation between configuration selection and evaluation.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{rastrigin.pdf}
+\caption{Rastrigin losses on twenty evaluation starts. Stationarity and global minimization are distinct: Adam's twenty stationary endpoints include zero global-value successes.}
+\label{fig:rastrigin}
+\end{figure}
+
+\section{Noise, Bias Correction, and Regularization}
+\subsection{Persistent Additive Noise}
+Table~\ref{tab:noise} reports the two noisy objectives. On the isotropic quadratic, median losses are approximately $1.96\times10^{-5}$ for Adam, $3.63\times10^{-6}$ for Momentum, $3.39\times10^{-6}$ for AMSGrad, $4.68\times10^{-6}$ for AdaGrad, and $2.59\times10^{-5}$ for RMSProp. On the ill-conditioned objective the ordering changes. Consequently, these data do not support one universally best method across both settings.
+
+The compared rates were selected using noisy tuning runs, not borrowed from the deterministic experiment. This matters because the best tradeoff between motion and residual fluctuations can change when the gradient contains persistent noise. The perturbation standard deviation is the same across coordinates, while the underlying curvatures differ; the noisy ill-conditioned experiment therefore changes the relationship between signal and noise by direction.
+
+No noisy held-out run reaches the stringent global-value or stationarity threshold at its final point. That does not mean the methods make no progress. It means those deterministic thresholds are demanding under constant-rate persistent perturbations. Final loss and its distribution are the principal metrics in this regime. An average over a final trajectory window would be another useful metric, but it was not collected for the main held-out traces and is not substituted after the fact.
+
+\begin{table*}[t]
+\caption{Noisy evaluation with $\sigma=0.1$ and 20,000 updates in every run. Minimum and maximum refer to observed final losses across twenty starts, not theoretical complexity cases.}
+\label{tab:noise}\centering\small
+\input{tables/noise.tex}
+\end{table*}
+
+\subsection{A Controlled Bias-Correction Ablation}
+The ablation compares standard Adam with the same recurrence without either bias-correction factor. Both variants use $\alpha=0.01$, the same twenty evaluation starts, the same moment coefficients, and no gradient noise. Removing the correction changes the transient effective rate, so this is not a comparison with matched first-step magnitudes.
+
+For a nonzero first gradient and negligible epsilon, standard Adam's initial coordinate step has magnitude approximately $\alpha$. Without correction it has magnitude approximately
+\begin{equation}
+\alpha\frac{1-\beta_1}{\sqrt{1-\beta_2}}.
+\end{equation}
+At 0.9 and 0.999, the multiplier is approximately 3.1623. This derivation predicts a substantive change in early dynamics even though the code difference appears small. Later on, the correction factors approach one, but the parameter path may already have diverged.
+
+Both variants reach stationarity in every tested ablation start. In the two-dimensional quadratic, the median count decreases from 1520.5 updates for standard Adam to 417.5 without correction. In Rosenbrock it decreases from 8627.5 to 7285. Table~\ref{tab:ablation} reports every objective. Rastrigin still ends in local basins, so shorter iteration counts do not imply global optimization.
+
+These outcomes do not establish that bias correction should be removed. The derivation of correction concerns initialization statistics, not a promise to minimize iterations on every objective at one nominal rate. The ablation has no sparse-gradient regime, no matched transient rate, and no separate rate tuning for the two variants. It answers the narrower question of how removing correction changes these declared trajectories.
+
+\begin{table}[t]
+\caption{Bias-correction ablation at fixed rate 0.01. Every row has 20/20 stationary endpoints.}
+\label{tab:ablation}\centering\scriptsize
+\input{tables/ablation.tex}
+\end{table}
+
+\subsection{Adam with L2 and AdamW}
+For an objective $f(\theta)+(\lambda/2)\norm{\theta}^2$, the gradient passed into Adam is $g+\lambda\theta$. The penalty therefore changes both moment buffers. A decoupled AdamW step instead uses the data gradient in the moments and subtracts $\alpha\lambda\theta_{t-1}$ directly from the old parameter. This distinction is central to the decoupled-weight-decay formulation of Loshchilov and Hutter \cite{adamw}.
+
+The mechanism probe sets the data gradient to zero, starts at $(2,0.2)$, and uses $\alpha=0.01$, $\lambda=0.1$, and 200 updates. Standard Adam leaves both coordinates unchanged. AdamW follows the exact closed form
+\begin{equation}
+\theta_t=(1-\alpha\lambda)^t\theta_0=0.999^t\theta_0.
+\end{equation}
+The coordinate ratio is preserved. Adam with L2 follows a different path because regularization enters adaptive normalization and momentum; the smaller coordinate crosses zero transiently.
+
+Figure~\ref{fig:regularization} provides a direct visual test of this non-equivalence. It is not a comparison of minimizers of one shared penalized objective, nor does it measure prediction accuracy or generalization. Using the same nominal coefficient is appropriate for exposing different mechanisms; it is not a claim that the coefficient represents equivalent optimization pressure in both methods.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.91\textwidth]{regularization.pdf}
+\caption{Zero-data-gradient regularization probe. AdamW has geometric shrinkage; Adam with L2 has moment-dependent normalized dynamics. The experiment isolates update mechanisms and does not evaluate generalization.}
+\label{fig:regularization}
+\end{figure*}
+
+\section{Periodic Gradients, Endpoints, and Regret}\label{sec:periodic}
+The constructed scalar experiment supplies gradient 101 when $t\bmod101=1$ and gradient $-1$ otherwise. After every update, the parameter is projected to $[-1,1]$. Adam and AMSGrad use $\alpha=0.01$, $\beta_1=0.9$, $\beta_2=0.99$, and $\epsilon=10^{-8}$ for 300,000 updates. This finite diagnostic is motivated by the convergence issue discussed by Reddi et al. \cite{reddi}; it is not presented as a reproduction of every assumption of a theorem.
+
+Let the online loss be $\ell_t(x)=g_tx$. A complete cycle has one gradient 101 and one hundred gradients $-1$, so its loss sum at a fixed point is $x$ and its average is $x/101$. The fixed point minimizing a complete cycle on the interval is $x^*=-1$, whose cycle-average loss is $-1/101$. This corrects an ambiguity in the earlier material: $-1$ is the optimal parameter and the cycle-sum value, not the cycle-average objective value.
+
+The final parameter alone is not an online performance measure. The report also computes average regret relative to the fixed comparator $-1$:
+\begin{equation}
+\overline R_T=\frac{1}{T}\sum_{t=1}^T
+\big[\ell_t(x_{t-1})-\ell_t(-1)\big]
+=\frac{1}{T}\sum_{t=1}^Tg_t(x_{t-1}+1).
+\end{equation}
+The pre-update parameter is essential: it is the decision available before the current gradient is observed. Using the post-update point would incorrectly allow the decision to depend on that loss's gradient.
+
+After 300,000 updates, Adam ends at approximately 0.94540051 and AMSGrad at $-0.99820010$. Their average regrets are approximately 0.05016 and 0.03506. Figure~\ref{fig:reddi} shows both the endpoint trajectory and cumulative performance. AMSGrad ending close to the comparator does not make the preceding losses or gradient-phase effects vanish. A near-optimal terminal parameter and low cumulative regret are related but distinct claims.
+
+The horizon is not an integer number of complete cycles, but $-1$ remains the minimizing fixed comparator here: the accumulated gradient is positive. The cycle-average loss column is explicitly the loss of a hypothetical fixed point over a full cycle; it is not the realized average loss of the changing trajectory. Maintaining these definitions avoids mixing online and fixed-objective optimization.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.91\textwidth]{reddi.pdf}
+\caption{Projected periodic-gradient experiment. Left: recorded post-update parameters. Right: average regret computed from pre-update decisions against $x=-1$. Terminal closeness does not by itself establish sublinear regret.}
+\label{fig:reddi}
+\end{figure*}
+
+\section{Can Adam Be Improved? A Tested Modification}
+\subsection{Motivation and Definition}
+Under persistent gradient noise, a fixed positive rate can sustain residual fluctuations near the optimum. A natural modification is to retain larger early steps and reduce the rate toward the end of a known horizon. The final implementation adds Adam with a monotone cosine schedule, inspired by cosine learning-rate scheduling but without the warm restarts of SGDR \cite{sgdr}. This is an adaptation of an established technique, not a new optimization algorithm.
+
+For $t=1,\ldots,T$, the exact implemented schedule is
+\begin{equation}
+\alpha_t=\alpha_0\left[0.01+
+\frac{0.99}{2}\left(1+\cos\frac{\pi(t-1)}{T-1}\right)\right].
+\end{equation}
+Thus update one uses $\alpha_0$ and update $T$ uses $0.01\alpha_0$. The horizon is 20,000. Adam's moments, bias correction, epsilon placement, and noisy gradients remain unchanged. The schedule requires only scalar bookkeeping and one scalar cosine evaluation per update, preserving the dense $\Theta(d)$ update bound and $\Theta(d)$ space.
+
+The initial rate is the one selected for constant-rate Adam using only the noisy tuning starts. The schedule receives no additional rate search and no rate selected from its evaluation outcomes. The minimum fraction 0.01 is fixed as the tested design. Because there is no restart or additional search, the change is simple enough to reproduce and interpret.
+
+\subsection{Paired Evaluation}
+The evaluation uses the same two noisy quadratics, twenty starts each, identical perturbation streams, and 20,000 updates. Constant-rate Adam is rerun alongside scheduled Adam; its values match the corresponding main-comparison rows. This identity is checked automatically, ensuring that the claimed improvement is measured against the same baseline rather than a separately favorable run.
+
+Table~\ref{tab:improvement} reports medians and paired comparisons. On the isotropic quadratic, the median decreases from approximately $1.96\times10^{-5}$ to $1.91\times10^{-6}$. On the ill-conditioned quadratic it decreases from $8.82\times10^{-6}$ to $9.73\times10^{-7}$. The ratio of the two medians is approximately 10.3 and 9.1, respectively. These ratios are not the same statistic as the median of per-pair ratios, which is also reported.
+
+The scheduled method improves 13 of 20 isotropic pairs and 12 of 20 ill-conditioned pairs. Hence the improvement is in the aggregate median, not every run. The paired median ratios are approximately 7.30 and 4.72. Figure~\ref{fig:improvement} displays each paired outcome so the failures to improve remain visible rather than being hidden behind an average.
+
+\begin{table*}[t]
+\caption{Adam cosine-decay experiment with the same initial rate, starts, noise, and update count as constant-rate Adam. A win means lower terminal loss in that particular pair. Paired ratio is constant loss divided by cosine loss.}
+\label{tab:improvement}\centering\small
+\input{tables/improvement.tex}
+\par\medskip
+\input{tables/schedule_tails.tex}
+\end{table*}
+\begin{figure*}[t]\centering
+\includegraphics[width=.91\textwidth]{improvement.pdf}
+\caption{Paired noisy evaluation. Lines join the results in start-ID order for readability; they are not optimization trajectories. Cosine decay lowers the median but does not dominate every pair.}
+\label{fig:improvement}
+\end{figure*}
+
+\subsection{What the Improvement Does and Does Not Establish}
+The result answers the assignment's improvement question with an implemented and evaluated change, but the answer depends sharply on the metric. The median improves, while the mean and maximum become substantially worse. On the isotropic quadratic the schedule's mean is about 0.02845 and maximum 0.2506, compared with $2.19\times10^{-5}$ and $4.98\times10^{-5}$ for constant Adam. On the ill-conditioned quadratic its mean is 14.76 and maximum 174.83, compared with $1.39\times10^{-5}$ and $5.75\times10^{-5}$. These tails rule out calling the schedule a robust overall improvement.
+
+The large residuals are consistent with reducing the rate before some distant starts have completed their approach to the optimum. Such starts can trade reduced late noise for substantial remaining bias. This is an interpretation supported by the schedule mechanism and endpoint pattern, not a separately isolated causal experiment. Reporting only the lower median would hide an important failure of the proposed modification.
+
+Several limits remain. The total sum of learning rates differs between constant and cosine configurations, so the experiment does not isolate schedule shape from total step-size exposure. The horizon is known in advance; a streaming application may not have one. The selected initial rate was tuned for constant Adam, not separately optimized for the schedule. Only one floor fraction and two noise-controlled objectives were tested.
+
+There is also no claim of statistical significance or universal dominance. Twenty paired starts per function give a transparent finite comparison, not a broad benchmark. The modification does not fix all known Adam convergence issues, guarantee global minimization of Rastrigin, or replace assumptions in theoretical convergence results. An extension could compare several schedules under an equal tuning budget, report tail-window losses, and vary the noise scale. Those experiments are distinguishable future work rather than unreported evidence.
+
+\section{Empirical Update Complexity}
+\subsection{Microbenchmark Protocol}
+The timing experiment isolates the optimizer update from gradient evaluation and CSV writing. Dimensions are 2, 10, 100, 1000, and 10,000. Each method receives a constant supplied gradient with coordinate value 0.1 and an initial parameter vector of ones. The constant gradient is intentional: it removes objective-evaluation cost and differences in stopping behavior from the measured region.
+
+The program performs 50 warm-up updates, then seven timing batches of 500 updates for each method/dimension combination. It resets moments and parameters before each batch. A steady monotonic clock measures the loop, and CSV output occurs only after the timed region. There are $5\times5\times7=175$ timing batches. The class's input checks, state update, and proposed-parameter commit are included because they are part of the actual implementation.
+
+Table~\ref{tab:scaling} reports median microseconds per update. Figure~\ref{fig:scaling} shows the trend on logarithmic axes. At dimension 10,000, the observed medians are about 57.18 microseconds for Adam, 23.36 for Momentum, 50.98 for AMSGrad, 34.35 for AdaGrad, and 33.96 for RMSProp on this run. These constants belong to this executable and machine, not to the method names universally.
+
+\begin{table}[t]
+\caption{Median microseconds per update in the update-only benchmark; seven batches of 500 updates each.}
+\label{tab:scaling}\centering\scriptsize
+\input{tables/scaling.tex}
+\end{table}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{scaling.pdf}
+\caption{Measured update-only scaling. The asymptotic $\Theta(d)$ claim follows from the code analysis; these measurements provide finite-dimensional empirical support.}
+\label{fig:scaling}
+\end{figure}
+
+\subsection{Interpretation and Measurement Boundaries}
+At small dimensions, scalar correction factors, clock resolution, function-call overhead, and branch behavior can account for a large fraction of the measured cost. At larger dimensions, coordinate scans dominate. For Adam, increasing dimension from 1000 to 10,000 increases the measured median from approximately 5.60 to 57.18 microseconds, consistent with roughly proportional work in this range. The measurement is evidence of implementation scaling, not a proof that a fitted line will hold at every dimension.
+
+The ordering of Adam and AMSGrad times should not be overinterpreted. The implemented AMSGrad uses uncorrected moments, whereas Adam performs coordinate-wise bias-correction divisions. Compiler optimization, branch prediction, and vectorization can also affect constants. Merely counting the extra maximum in AMSGrad does not predict all measured differences in this implementation.
+
+The allocated vector-element payload is recorded as $32d$ bytes for every method because the class intentionally uses a uniform four-buffer layout. This is a deterministic accounting value, not a resident-set-size measurement. It excludes container headers, heap metadata, driver vectors, executable code, and operating-system effects. The minimal mathematical-state comparison remains useful, but should not be substituted for actual allocated payload.
+
+The benchmark omits model data access and gradient computation. In a dense regression example with large batch size, $G(B,d)$ may dominate the optimizer update; in a large neural model the relationship can be more complicated. A faster isolated update therefore does not automatically imply faster training to a target validation metric. This distinction is why the report discusses iteration efficiency, optimizer overhead, and end-to-end learning as separate quantities.
+
+\section{Validation, Corrections, and Threats to Validity}
+\subsection{Local Mathematical Tests}
+The C++ test target checks the first update of every implemented variant, including the schedule's first rate. A separate two-step check verifies Adam's first- and second-moment recurrences for a constant gradient. Reset tests ensure a reused optimizer does not retain previous moments or a schedule counter.
+
+Analytic gradients are checked against central finite differences at nonstationary coordinates for all five objective definitions. For coordinate $i$, the independent approximation is $(f(x+he_i)-f(x-he_i))/(2h)$ with $h=10^{-6}$. The comparison uses a scale-aware tolerance. Checking away from the known optimum is important because a mistaken derivative can still happen to equal zero at the optimum.
+
+Additional tests reject invalid rates, dimensions, non-finite gradients, and dimension changes. Overflow tests verify that parameters remain unchanged when a proposed update fails. The AMSGrad historical maximum is checked not to decrease when the supplied gradient disappears. AdamW's pure-decay trajectory is compared to the closed form, and the cosine schedule is checked for its initial rate, monotonic decrease, terminal rate, and reset behavior.
+
+These tests verify local contracts, not global convergence. Passing them does not imply that every floating-point input produces a useful trajectory or that every objective satisfies theoretical assumptions. They instead provide evidence that the implemented operations match the declared formulas in meaningful cases.
+
+\subsection{Independent Result Verification}
+The final verifier checks 1905 baseline/tuning/evaluation/ablation records, the additional 80 schedule records, and 175 timing batches. It verifies counts, allowed stopping reasons, update caps, stationarity and global flags, and the relationship between noisy runs and fixed budgets. It recomputes the selected tuning score from the saved candidate results rather than accepting the evaluation rate at face value.
+
+For every recorded baseline point, the verifier independently reevaluates objective, gradient norm, and known-solution distance from the saved coordinates. Baseline endpoint rows must agree with the summary. An independent replay of the periodic scalar recurrence checks the recorded parameters and regret. AdamW's pure-decay values are checked against the exact geometric formula. The repeated constant-Adam rows in the schedule experiment must match the main noisy comparison.
+
+The overlapping C++ and C11 experiment results also agree in stopping iterations and numerical outcomes within the declared verification tolerances. This cross-language check is supplementary evidence: both implementations follow the same specified recurrences and could share a conceptual mistake. The analytic checks, finite differences, closed forms, and independent replays address different aspects of that risk.
+
+\subsection{Changes Since Presentation I}
+The final report extends rather than simply relabels the preliminary work. AdaGrad and RMSProp provide additional alternatives. The held-out design replaces a principal reliance on a single start. Conditioning and synthetic noise broaden the tested regimes. Bias correction and regularization are investigated as mechanisms. A cosine schedule is implemented and measured, and update timing is separated from file output.
+
+Several reporting issues are corrected. A stationary Rastrigin endpoint is not presented as a global solution. The periodic example distinguishes its parameter optimum, cycle-sum loss, cycle-average loss, and online regret. Post-update logging avoids ambiguity in terminal coordinates. Method-specific AMSGrad and RMSProp conventions are explicit. Mathematical minimal state and actual allocated buffers are reported separately.
+
+The new output directory also addresses a reproducibility risk in the preliminary standalone programs: those programs could overwrite the consolidated runner's files while using different stopping or logging policies. The final report draws from one named native C++ runner and a separate directory. Historical CSVs and PDFs remain available but are not mixed into the final tables.
+
+\subsection{Internal and External Validity}
+The rate grid is finite and may favor some methods. Only alpha is tuned; moment coefficients remain fixed. RMSProp's scale coefficient differs from Adam's, so the five-method comparison is not a fully controlled mechanism ablation. Four tuning starts are a small sample, and the Rastrigin outcome shows that selected configurations can be fragile.
+
+Early stopping means actual tuning work differs even when every method has the same cap and number of candidate configurations. This study equalizes the maximum search budget, not exact gradient evaluations or wall time. The tuning score minimizes terminal transformed loss and may prefer a slower trajectory. Results must be interpreted relative to that score.
+
+The evaluation starts and noise streams are reproducible pseudo-random sequences. They are not exhaustive over the domains. The report uses medians and IQRs without inferential confidence intervals, and it does not claim an unbiased estimate of performance on all possible optimization problems. Some starts share geometric characteristics induced by the generator, another reason to avoid universal claims.
+
+External validity is limited by the small dimension of the optimization benchmarks, synthetic additive noise, absence of data minibatching, and lack of application accuracy. The update-only benchmark broadens dimension but does not broaden model complexity. No result is transferred automatically to sparse data, image classification, nonstationary training distributions, or production model pipelines.
+
+Floating-point reproducibility also has limits. Near-tied tuning scores can depend on the math library's rounding, and timing depends on compiler, optimization, scheduling, and hardware. The verifier allows a small $10^{-14}$ score discrepancy when independently recalculating logarithms. The code and complete candidate results provide more reliable provenance than a claim of universal bitwise identity.
+
+\section{Conclusion}
+Adam is best understood as a composition of directional smoothing, adaptive coordinate scaling, and initialization correction. The final investigation connects that composition to a native C++17 implementation and controlled experiments. The dense update has $\Theta(d)$ best, average, and worst-case time for a completed step and $\Theta(d)$ auxiliary space; total optimization cost also depends on gradient evaluation, stopping, and tuning.
+
+The expanded evidence shows why optimizer rankings must be conditional. Adam, Momentum, and AMSGrad meet the Rosenbrock threshold on all twenty evaluated starts after the common search protocol, while Rastrigin exposes stationary local solutions and tuning fragility. Noise changes the selected rates and the interpretation of terminal accuracy. Bias correction alters the transient scale, and AdamW differs mechanistically from adding L2 gradients to Adam.
+
+The evaluated cosine modification improves median terminal loss on both noisy quadratics while winning only 25 of 40 pairs, and it substantially worsens mean and maximum losses. This is a reproducible improvement of one statistic accompanied by a serious robustness tradeoff. It does not support recommending that schedule unconditionally or claiming that Adam's theoretical limitations have been removed. The negative evidence is part of the answer to whether a proposed algorithmic change is actually an improvement.
+
+The study's strongest outcome is a defensible chain from formal definition to source code, checked results, and bounded conclusions. Further work should test additional schedules under their own equal search budgets, richer noise models, application datasets, and larger-dimensional optimization problems. Those extensions should preserve the same separation between what is implemented, what is measured, and what is mathematically guaranteed.
+
+\appendices
+\section{Reproduction and Artifact Map}
+The repository root is the cloned project directory, \texttt{Proyect-Adam}. All final source files are in \texttt{src/final/}: \texttt{optimizer.*} implements updates, \texttt{objectives.*} implements gradients, and \texttt{main.cpp} runs experiments. The separate \texttt{analysis.cpp}, \texttt{statistics.hpp}, and \texttt{figure.*} implement independent checks, statistics, and vector-PDF rendering in C++. CMake builds \texttt{AdamAnalysis}, \texttt{analyze\_results}, and \texttt{optimizer\_tests\_final}. CTest runs both local numerical tests and full result verification.
+
+From that directory, a Windows/MinGW reproduction uses the following commands. Another platform can use its standard CMake generator and corresponding executable path.
+\begin{lstlisting}[language=bash]
+cmake -S . -B build-final -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build-final
+ctest --test-dir build-final --output-on-failure
+.\build-final\AdamAnalysis.exe
+.\build-final\analyze_results.exe
+\end{lstlisting}
+The final command performs independent verification, computes statistics, writes numerical tables, and renders vector PDF figures entirely in C++17. The native analyzer implements inclusive interpolated quartiles, medians, means, paired comparisons, and a small vector-PDF writer using the standard library. No interpreted analysis language or external plotting library is required. LaTeX typesets the manuscript; PowerShell only orchestrates compilation and archive creation.
+
+The tested compiler is GCC 13.2.0 in a Release CMake build on Windows. Rebuilding timing data on another machine is expected to change measured constants. The compiler and source configuration should accompany any reported timing comparison. The primary numerical artifacts are:\newline
+\texttt{results/cpp/baseline.csv},\newline
+\texttt{results/cpp/tuning.csv},\newline
+\texttt{results/cpp/comparison.csv},\newline
+\texttt{results/cpp/bias\_ablation.csv},\newline
+\texttt{results/cpp/improvement.csv},\newline
+\texttt{results/cpp/reddi.csv},\newline
+\texttt{results/cpp/regularization.csv}, and\newline
+\texttt{results/cpp/scaling.csv}.
+
+Individual baseline trajectories include objective and optimizer names in their filenames. \texttt{verification.json} records the final run counts and verification outcome. The manuscript tables under \texttt{docs/final/tables/} are generated from the saved C++ CSV files. The vector figures under \texttt{docs/final/figures/} are also generated from those files, avoiding hand-transcribed chart values.
+
+\section{Submission Links and Publication Status}
+The links below identify the manuscript workspace, final source repository, and established recording destination. The final GitHub destination is \texttt{darioXxx32/Proyect-Adam}; uploading the source package to Overleaf and completing any recording remain separate actions.
+\begin{enumerate}
+\item \textbf{Overleaf manuscript:} \href{https://www.overleaf.com/project/6adbd768cbee7aeb66bcd5f9/share\#1b64dd9bd84fd0003f81626d5a4e47af269068164341fd83}{Open the existing Overleaf project}. The included self-contained final source archive is prepared for upload to this workspace.
+\item \textbf{GitHub implementation:} \href{https://github.com/darioXxx32/Proyect-Adam}{Open the final Proyect-Adam repository}. The final implementation path is \texttt{src/final/}; the report, presentation, reproducible results, and source archives accompany the implementation.
+\item \textbf{Recording destination:} \href{https://drive.google.com/drive/folders/1WUl1pRtYdUr3mXK9QRBEN3LEOtXKuQGO?usp=drive_link}{Open the existing presentation-recording folder}. No new Presentation II recording URL was supplied for this report. The current requested deliverable is the report supporting an in-class presentation; this destination is not evidence that a final recording has been completed.
+\end{enumerate}
+The course instructions list a recorded presentation and an in-class presentation as separate assessment components. This manuscript supplies the research report and its reproducible implementation evidence; oral delivery, recording, and Moodle submission remain actions by the student. Stating their status explicitly avoids treating a preexisting folder link as a completed recording.
+
+\section{Requirement-to-Evidence Index}
+\begin{table}[h]
+\caption{Presentation II research-report coverage}
+\centering\small
+\begin{tabular}{p{.43\columnwidth}p{.47\columnwidth}}
+\toprule
+Requirement & Evidence in this manuscript\\
+\midrule
+Formal algorithm definition & Section II, Eqs. (1)--(6) and state contract\\
+Implementation in C++ & Section V and Appendix A\\
+Problems and datasets if applicable & Section VI; analytic instances and application examples\\
+Design paradigm & Section III-A\\
+Best, average, worst time and space & Section IV and Table I\\
+Empirical analysis & Sections VII--XI and generated tables\\
+Expanded results & Held-out starts, noise, ablation, regularization, regret, scaling\\
+Improvement question & Section X; implemented cosine schedule and paired evaluation\\
+Required resource links & Appendix B, including actual publication status\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{7}
+\bibitem{kingma} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \emph{Proc. ICLR}, 2015. [Online]. Available: \url{https://arxiv.org/abs/1412.6980}
+\bibitem{reddi} S. J. Reddi, S. Kale, and S. Kumar, ``On the convergence of Adam and beyond,'' in \emph{Proc. ICLR}, 2018. [Online]. Available: \url{https://research.google/pubs/on-the-convergence-of-adam-and-beyond/}
+\bibitem{duchi} J. Duchi, E. Hazan, and Y. Singer, ``Adaptive subgradient methods for online learning and stochastic optimization,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2121--2159, 2011. [Online]. Available: \url{https://jmlr.org/papers/v12/duchi11a.html}
+\bibitem{hinton} G. Hinton, ``Neural networks for machine learning: Lecture 6,'' course slides, University of Toronto, 2012. [Online]. Available: \url{https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf}
+\bibitem{adamw} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. ICLR}, 2019. [Online]. Available: \url{https://arxiv.org/abs/1711.05101}
+\bibitem{sgdr} I. Loshchilov and F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{Proc. ICLR}, 2017. [Online]. Available: \url{https://arxiv.org/abs/1608.03983}
+\bibitem{ieee} IEEE, ``Conference manuscript templates.'' [Online]. Available: \url{https://www.ieee.org/conferences/publishing/templates}. The manuscript uses the IEEEtran conference document class.
+\end{thebibliography}
+\end{document}
