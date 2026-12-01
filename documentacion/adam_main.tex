@@ -122,9 +122,17 @@ The scale estimate changes more slowly than the directional estimate.
 
 \tiempo{3:00--3:50}
 \begin{frame}{Bias correction compensates for starting the moments at zero}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{3pt}
 \[
 \widehat m_t=\frac{m_t}{1-\beta_1^t},\qquad
 \widehat v_t=\frac{v_t}{1-\beta_2^t}.
+\]
+\[
+\boxed{\theta_t=\theta_{t-1}-\alpha_t
+\frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon}}
 \]
 \small Continue our example: $f(\theta)=\theta^2$, $\theta_0=2$, $g_1=4$, $\alpha=.1$.
 \begin{align*}
@@ -132,9 +140,9 @@ m_1&=.4,&v_1&=.016,\\
 \widehat m_1&=.4/.1=4,&\widehat v_1&=.016/.001=16,\\
 \theta_1&=2-.1\frac{4}{4+10^{-8}}\approx1.9.
 \end{align*}
-\idea{Uncorrected moments do not just make the first step smaller.}
+\par\smallskip{\color{teal}\bfseries Uncorrected moments do not just make the first step smaller.}\par
 \small Without correction, the first-step magnitude is approximately $3.162\alpha$ for these betas.
-\fuente{Report: initialization correction and mechanism checks. The statistical derivation assumes stationary first/second moments; correction is not a convergence guarantee.}
+\fuente{Report: initialization correction. Stationary expected moments assumed; not a convergence guarantee. Epsilon is outside the square root.}
 \note{Target: 50 seconds. Both estimates start at zero, which reduces their early values. The correction divides out the corresponding geometric initialization factors. In our same theta-squared example, the first raw moments are point four and point zero one six. Correction produces four and sixteen, so Adam moves by almost point one and reaches one point nine. A subtle point is that removing correction does not necessarily make the update smaller: both numerator and denominator change. For these betas the uncorrected first step is about three point one six two times the nominal rate. The expectation argument requires stationary moments; it does not prove convergence on every objective.}
 \end{frame}
 

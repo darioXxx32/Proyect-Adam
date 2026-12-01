@@ -27,7 +27,7 @@ Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force -Path qa | Out-Null
     $counts = [ordered]@{}
-    foreach ($name in @('presentacion','presentacion_10min','notas')) {
+    foreach ($name in @('presentacion','presentacion_10min','presentacion_F','notas')) {
         # Reset generated auxiliaries when changing language or frame structure.
         foreach ($extension in @('aux','nav','out','snm','toc','vrb')) {
             $auxiliary = Join-Path $PSScriptRoot "$name.$extension"
@@ -46,6 +46,7 @@ try {
         $counts[$name] = Get-Pages "$name.pdf"
     }
     if ($counts['presentacion_10min'] -ne 14) { throw 'Expected 14 main slides' }
+    if ($counts['presentacion_F'] -ne 14) { throw 'Expected 14 classroom slides' }
     if ($counts['presentacion'] -ne 33) { throw 'Expected 14 main slides + 19 backup slides' }
     if ($counts['notas'] -ne 33) { throw 'Expected one notes page per slide' }
     $durations = @(20,35,45,40,40,50,45,55,45,55,35,60,35,40)
