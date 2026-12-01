@@ -9,7 +9,7 @@ El entregable principal es **report_final.pdf**, de **15 páginas**, en inglés 
 - `report_final.pdf`: informe final.
 - `report_final.tex`: fuente editable.
 - `figures/`: siete PDF vectoriales generados directamente por C++.
-- `tables/`: siete archivos LaTeX generados por el analizador C++ (ocho tablas numeradas en total, junto con las tablas escritas en el manuscrito).
+- `tables/`: siete archivos LaTeX generados por el analizador C++ (siete tablas numeradas en total, junto con las tablas escritas en el manuscrito).
 - `overleaf_final.zip`: fuente, clase IEEEtran, figuras, tablas e instrucciones. En Overleaf seleccionar `report_final.tex` y pdfLaTeX.
 - `implementation_cpp.zip`: implementación, analizador nativo, pruebas, resultados y fuentes del informe, sin archivos Python.
 - `validation.json`: resultado de comprobaciones del PDF, pruebas y lenguaje.

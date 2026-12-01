@@ -1,4 +1,4 @@
-﻿# Verificación de la consigna — Project Presentation II
+# Verificación de la consigna — Project Presentation II
 
 Esta revisión contrasta la consigna suministrada con el código, los resultados y los documentos finales. La verificación local no equivale a haber expuesto, grabado, subido a Overleaf o entregado en Moodle.
 
@@ -27,7 +27,7 @@ Repositorio final indicado por el estudiante: **https://github.com/darioXxx32/Pr
 | ¿Se puede mejorar? | Informe X; diapositiva 12 | Evaluado: mejora de mediana del coseno, pero deterioro fuerte de media y máximos; no se afirma mejora robusta |
 | Anexo: enlace de Overleaf | Informe, anexo B | Enlace presente; acceso/actualización del proyecto privado no verificados |
 | Anexo: enlace de GitHub | Informe, anexo B; diapositiva de recursos | Actualizado a Proyect-Adam; publicación comprobada por separado al terminar |
-| Anexo: enlace a la grabación | Informe, anexo B | Parcial: la carpeta no sustituye el enlace directo a la grabación final |
+| Anexo: enlace a la grabación | Retirado del informe a solicitud del estudiante para su presentación en clase | No se proporcionó URL directa de una grabación final |
 | PDF del informe y diapositivas para Moodle | `report_final.pdf`, `documentacion/presentacion_10min.pdf` | Archivos listos; no se realizó subida a Moodle |
 | Fecha límite según calendario de clase | Calendario no incluido en el proyecto | Debe confirmarse; no se inventa una fecha |
 
