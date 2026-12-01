@@ -1,0 +1,252 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,spanish]{babel}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{lmodern,amsmath,amssymb,microtype,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{navy}{RGB}{18,43,66}
+\definecolor{teal}{RGB}{0,132,128}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\slide}[3]{\ifnum#1>1\clearpage\fi
+  {\color{teal}\small\bfseries GUÍA DE EXPOSICIÓN / SPEAKING GUIDE}\par
+  \section*{\large\color{navy}Slide #1: #2}
+  \textbf{Tiempo / Timing:} #3.\par}
+\newcommand{\en}{\subsection*{Qué decir en inglés / English script}}
+\newcommand{\es}{\subsection*{Qué significa en español}}
+\newcommand{\point}{\subsection*{Qué señalar y explicar, paso a paso}}
+\newcommand{\key}[1]{\textbf{Recuerda:} #1\par}
+\hypersetup{pdftitle={Understanding Adam: guía bilingüe de las 14 slides},pdfauthor={Dario Pomasqui}}
+\begin{document}
+
+\slide{1}{Understanding Adam}{0:00--0:20; 20 s}
+Esta guía sigue \texttt{presentacion\_10min.pdf}. Expón el guion inglés; usa el español para comprender y ensayar. No leas ambos idiomas en clase. Las duraciones suman diez minutos y son una meta de ensayo.
+
+\en
+Good morning. Today I will present our investigation of Adam, which stands for Adaptive Moment Estimation. We will explain what Adam remembers, how that memory changes its updates, and what our C++ experiments reveal about its strengths and limitations.
+
+\es
+Buenos días. Hoy presentaré nuestra investigación sobre Adam, cuyo nombre significa estimación adaptativa de momentos. Explicaremos qué recuerda Adam, cómo esa memoria cambia sus actualizaciones y qué revelan nuestros experimentos en C++ sobre sus fortalezas y limitaciones.
+
+\point
+\begin{enumerate}
+\item Señala el título: Adam es el protagonista de toda la investigación.
+\item Señala el nombre completo: \emph{Adaptive Moment Estimation}.
+\item Presenta el recorrido: comprender, implementar, investigar y defender resultados.
+\end{enumerate}
+\key{Un optimizador modifica parámetros para reducir una pérdida. Adam utiliza estadísticas del gradiente para construir esos cambios. No empieces leyendo resultados antes de explicar el algoritmo.}
+
+\textbf{Transición:} ``First, let us define the optimization problem.''\par
+Primero definamos el problema de optimización.
+
+\slide{2}{Start with the task: reduce a differentiable loss}{0:20--0:55; 35 s}
+\en
+First, we have parameters, represented by theta, and a loss function that we want to reduce. The gradient describes how the loss changes locally. Basic gradient descent subtracts the gradient multiplied by a learning rate. In our example, the loss is theta squared. Starting at two, the gradient is four. With a learning rate of point one, gradient descent moves to one point six. Adam receives the same kind of gradient, but constructs the step using memory and coordinate-wise scaling.
+
+\es
+Primero tenemos parámetros, representados por theta, y una función de pérdida que queremos reducir. El gradiente describe cómo cambia localmente la pérdida. El descenso de gradiente básico resta el gradiente multiplicado por la tasa de aprendizaje. En el ejemplo, la pérdida es theta al cuadrado. Si empezamos en dos, el gradiente vale cuatro. Con una tasa de 0,1, el descenso de gradiente llega a 1,6. Adam recibe el mismo tipo de gradiente, pero construye el paso utilizando memoria y una escala para cada coordenada.
+
+\point
+\begin{enumerate}
+\item Izquierda: $\theta$ son los parámetros; $f(\theta)$ es la pérdida; $g_t$ es el gradiente.
+\item Ecuación central: restamos $\alpha g_t$; $\alpha$ controla el tamaño del paso.
+\item Derecha: $f'(\theta)=2\theta$; en $\theta=2$ vale 4; $2-0.1(4)=1.6$.
+\end{enumerate}
+\key{El gradiente apunta hacia el mayor aumento local. Su negativo es una dirección de descenso local; una tasa excesiva puede aumentar la pérdida. El ejemplo de 1,6 corresponde al descenso de gradiente básico.}
+\textbf{Transición:} ``Why might we want to change this basic step?''
+
+\slide{3}{Why change the step? Coordinates can have different scales}{0:55--1:40; 45 s}
+\en
+Gradient coordinates can have very different magnitudes. Here, the gradient is one hundred in the first coordinate and one in the second. With a learning rate of point one, basic gradient descent produces steps of minus ten and minus point one. In Adam's first corrected update, with zero initial moments and negligible epsilon, the gradient magnitude approximately cancels. Both coordinates then move by about minus point one. This motivates adaptive scaling, but it does not mean equal steps are always best. Later updates depend on the gradient history, and the learning rate still needs tuning.
+
+\es
+Las coordenadas del gradiente pueden tener magnitudes muy diferentes. Aquí el gradiente vale cien en la primera coordenada y uno en la segunda. Con una tasa de 0,1, el descenso de gradiente produce pasos de $-10$ y $-0.1$. En el primer paso corregido de Adam, con momentos iniciales en cero y epsilon despreciable, la magnitud del gradiente se cancela aproximadamente. Ambas coordenadas se mueven cerca de $-0.1$. Esto motiva la adaptación de escala, pero no significa que pasos iguales siempre sean mejores. Después influye la historia del gradiente y todavía debemos ajustar la tasa.
+
+\point
+\begin{enumerate}
+\item Señala $g=(100,1)$: una coordenada tiene magnitud cien veces mayor.
+\item Izquierda: $(-10,-0.1)$ muestra el efecto de usar una sola tasa escalar.
+\item Derecha: $g/|g|$ explica la cancelación en este primer paso particular.
+\end{enumerate}
+\key{Es una ilustración algebraica del primer paso, no una trayectoria experimental ni una garantía sobre curvatura.}
+\textbf{Transición:} ``To understand later steps, we need Adam's two memories.''
+
+\slide{4}{First moment: remember a smoothed gradient direction}{1:40--2:20; 40 s}
+\en
+Adam's first moment is an exponential moving average of gradients. With beta one equal to point nine, the new estimate keeps ninety percent of the previous estimate and adds ten percent of the current gradient. Consistent directions reinforce one another, while rapid sign changes are smoothed. This memory can also create a delay after the gradient reverses. Its approximate memory scale is ten updates, but older gradients are not suddenly deleted. The important idea is that the first moment remembers a smoothed direction instead of using only the current gradient.
+
+\es
+El primer momento de Adam es un promedio móvil exponencial de gradientes. Con $\beta_1=0.9$, la nueva estimación conserva el 90\% de la estimación anterior y añade el 10\% del gradiente actual. Las direcciones persistentes se refuerzan y los cambios rápidos de signo se suavizan. Esa memoria también puede retrasar la respuesta cuando el gradiente invierte su dirección. Su escala aproximada de memoria es de diez actualizaciones, pero los gradientes anteriores no desaparecen de golpe. El primer momento recuerda una dirección suavizada.
+
+\point
+\begin{enumerate}
+\item $\beta_1m_{t-1}$: cuánto conservamos de la estimación anterior.
+\item $(1-\beta_1)g_t$: cuánto incorporamos del gradiente actual.
+\item Derecha: explica tanto el beneficio del suavizado como el posible retraso.
+\end{enumerate}
+\key{El 90\% corresponde a la estimación acumulada anterior, no únicamente al gradiente del paso anterior. Diez actualizaciones no es una ventana rígida.}
+\textbf{Transición:} ``Direction is only one part. Adam also remembers a scale.''
+
+\slide{5}{Second moment: remember a scale for each coordinate}{2:20--3:00; 40 s}
+\en
+The second moment averages squared gradients separately for every coordinate. Squaring removes the sign and emphasizes magnitude. Adam uses the square root of this estimate in its denominator. For the same numerator, a larger denominator produces a smaller update. With beta two equal to point nine nine nine, the approximate memory scale is one thousand updates, much longer than the first moment. This is a raw second moment, not a variance, because we do not subtract the squared mean. It is also not a Hessian and does not store interactions between coordinates.
+
+\es
+El segundo momento promedia los gradientes al cuadrado por separado para cada coordenada. Elevar al cuadrado elimina el signo y enfatiza la magnitud. Adam utiliza la raíz de esta estimación en el denominador. Para el mismo numerador, un denominador mayor produce un paso menor. Con $\beta_2=0.999$, la escala aproximada de memoria es de mil actualizaciones, mucho mayor que la del primer momento. Es un segundo momento bruto, no una varianza, porque no restamos la media al cuadrado. Tampoco es una Hessiana ni almacena interacciones entre coordenadas.
+
+\point
+\begin{enumerate}
+\item Señala $g_t^2$: el cuadrado se calcula coordenada por coordenada.
+\item Señala $\beta_2$: controla cuánto dura la memoria de escala.
+\item Frase inferior: diferencia segundo momento, varianza y curvatura.
+\end{enumerate}
+\key{Un valor grande de $v_t$ no garantiza por sí solo un paso pequeño: el numerador también cambia. Di ``para el mismo numerador''.}
+\textbf{Transición:} ``Both memories start at zero, so we must address initialization.''
+
+\slide{6}{Bias correction compensates for starting the moments at zero}{3:00--3:50; 50 s}
+\en
+Both moment estimates start at zero, which reduces their early values. Bias correction compensates for that initialization effect. We divide each moment by one minus its beta raised to the update count. In our example, the gradient is four. The raw moments are point four and point zero one six. After correction, they become four and sixteen. Four divided by the square root of sixteen is one. With a learning rate of point one, Adam moves from two to approximately one point nine. Without correction, this first step would actually be about three point one six times larger, because both numerator and denominator change.
+
+\es
+Ambas estimaciones comienzan en cero, lo cual reduce sus valores iniciales. La corrección de sesgo compensa ese efecto. Dividimos cada momento entre uno menos su beta elevado al número de actualización. En el ejemplo, el gradiente vale cuatro. Los momentos brutos son 0,4 y 0,016. Después de corregir, se convierten en cuatro y dieciséis. Cuatro dividido entre la raíz de dieciséis es uno. Con una tasa de 0,1, Adam pasa de dos a aproximadamente 1,9. Sin corrección, este primer paso sería unas 3,16 veces mayor, porque cambian numerador y denominador.
+
+\point
+\begin{enumerate}
+\item Arriba: presenta las dos correcciones y explica que $t$ cuenta actualizaciones.
+\item Centro: $0.4/0.1=4$ y $0.016/0.001=16$.
+\item Abajo: $2-0.1(4/(4+10^{-8}))\approx1.9$.
+\end{enumerate}
+\key{La corrección no garantiza convergencia. Su argumento de insesgamiento requiere supuestos sobre los momentos esperados de los gradientes.}
+\textbf{Transición:} ``Now we can put all the pieces together.''
+
+\slide{7}{Put the pieces together: one complete Adam update}{3:50--4:35; 45 s}
+\en
+Now we can put the pieces together into one complete Adam update. We initialize the moments at zero and choose the hyperparameters. First, we obtain the gradient at the current parameters. Second, we update the first moment to remember a smoothed direction. Third, we update the second moment to remember the squared-gradient scale. Fourth, we correct both initialization factors. Finally, we subtract the corrected direction divided by the estimated scale, multiplied by the learning rate. Epsilon prevents a zero denominator. We repeat until the stopping criterion or the update limit is reached. Adam combines remembered direction and scale into a separate step for each coordinate.
+
+\es
+Ahora reunimos las piezas en una actualización completa de Adam. Inicializamos los momentos en cero y elegimos los hiperparámetros. Primero obtenemos el gradiente en los parámetros actuales. Segundo actualizamos el primer momento para recordar una dirección suavizada. Tercero actualizamos el segundo momento para recordar la escala del gradiente al cuadrado. Cuarto corregimos ambos factores de inicialización. Finalmente restamos la dirección corregida dividida entre la escala estimada, multiplicada por la tasa. Epsilon evita un denominador cero. Repetimos hasta cumplir el criterio de parada o el límite de actualizaciones. Cada coordenada obtiene su propio paso.
+
+\point
+\begin{enumerate}
+\item Recorre las líneas 1 a 5 con el puntero mientras explicas su función.
+\item En la última ecuación: numerador = dirección; denominador = escala.
+\item Señala la frase inferior: dirección, escala y paso corregido.
+\end{enumerate}
+\key{No leas cada símbolo. Epsilon está fuera de la raíz. El algoritmo recibe el gradiente; el programa experimental controla la parada y el registro.}
+\textbf{Transición:} ``We translated this state transition directly into C++.''
+
+\slide{8}{Our C++ implementation follows this state transition}{4:35--5:30; 55 s}
+\en
+We implemented this update in C++17. The code on the left follows the equations: for each coordinate, it updates the first moment, updates the second moment, and calculates the parameter change. Correction factors are computed once per update, outside this loop. We check dimensions and finite values, and test known updates, resets and overflow handling. On the right, a completed dense update must visit every coordinate. Its time is therefore linear in the number of parameters in the best, average and worst cases. Memory is also linear. These costs assume the gradient is already supplied; they are not a bound on time to convergence.
+
+\es
+Implementamos esta actualización en C++17. El código sigue las ecuaciones: para cada coordenada actualiza el primer momento, el segundo momento y calcula el cambio del parámetro. Los factores de corrección se calculan una vez por actualización, fuera del bucle. Comprobamos dimensiones y valores finitos, y probamos pasos conocidos, reinicios y manejo de desbordamientos. Una actualización densa completa debe visitar todas las coordenadas. Su tiempo es lineal en el número de parámetros en el mejor, promedio y peor caso. La memoria también es lineal. Esto supone que el gradiente ya está disponible; no es una cota del tiempo para converger.
+
+\point
+\begin{enumerate}
+\item Código: conecta cada línea con las ecuaciones de la slide anterior.
+\item Tabla: $d$ es el número de parámetros; $\Theta(d)$ significa crecimiento lineal.
+\item Memoria: Adam necesita dos vectores de momentos. Nuestra clase común reserva cuatro vectores: momentos, máximo histórico y propuesta de parámetros.
+\end{enumerate}
+\key{Di lo que hicimos: implementar, comprobar y analizar. No confundas costo por actualización con costo total de optimización.}
+\textbf{Transición:} ``With a checked implementation, we can design controlled experiments.''
+
+\slide{9}{We corrected the protocol before judging Adam}{5:30--6:15; 45 s}
+\en
+Before judging Adam, we checked our experimental design. Each dot represents a starting position, not a trajectory. On the left, our four original tuning points lie almost on one line. On the right, we replaced that design with twenty-four Latin-hypercube points, improving coverage across coordinates. We tested eleven learning rates on these tuning points, froze the selected configuration, and evaluated it on sixty-four different starting points. Other optimizers help us interpret Adam's mechanisms. Points within each Latin-hypercube replicate are dependent, so our statistics respect replicate boundaries. More runs alone cannot fix a biased design.
+
+\es
+Antes de juzgar Adam, revisamos el diseño experimental. Cada punto es una posición inicial, no una trayectoria. A la izquierda, los cuatro puntos originales de ajuste están casi sobre una misma recta. A la derecha, los reemplazamos por 24 puntos de hipercubo latino, mejorando la cobertura por coordenadas. Probamos once tasas sobre esos puntos, dejamos fija la configuración seleccionada y la evaluamos en 64 puntos iniciales diferentes. Los demás optimizadores ayudan a interpretar Adam. Los puntos dentro de cada réplica son dependientes; por eso la estadística respeta esos bloques. Más ejecuciones por sí solas no corrigen un diseño sesgado.
+
+\point
+\begin{enumerate}
+\item Gráfico izquierdo: cuatro inicios antiguos, casi alineados; no son resultados.
+\item Gráfico derecho: LHS divide cada coordenada en intervalos, añade un punto por intervalo y combina las coordenadas mediante permutaciones. Hay tres réplicas de ocho puntos de ajuste.
+\item Parte derecha: once tasas por 24 inicios de ajuste; después 64 inicios reservados, organizados en ocho réplicas de ocho. Estos últimos no seleccionan la tasa.
+\end{enumerate}
+\key{LHS = \emph{Latin Hypercube Sampling}. \emph{Tuning} = ajuste. \emph{Held-out starts} = inicios reservados para evaluar. LHS no cubre todas las combinaciones posibles.}
+\textbf{Transición:} ``What did Adam achieve under this corrected protocol?''
+
+\slide{10}{Adam can find a stationary point without solving globally}{6:15--7:10; 55 s}
+\en
+This table separates two outcomes: reaching a small gradient and reaching the known global-value threshold. Adam meets both criteria on all sixty-four starts of the deterministic quadratics and Rosenbrock. Rastrigin behaves differently. Fifty-five endpoints are stationary, but none reaches the global-value threshold. The median loss is about fifteen point nine one nine, while the global minimum is zero. Rastrigin contains many local basins, so a small gradient does not certify the best solution. These are results under our selected rates and starting points, not a proof that Adam always solves one function or always fails on another. This distinction prevents us from overstating convergence.
+
+\es
+La tabla separa dos resultados: alcanzar un gradiente pequeño y alcanzar el umbral del valor mínimo global conocido. Adam cumple ambos criterios en los 64 inicios de las cuadráticas deterministas y Rosenbrock. En Rastrigin ocurre algo distinto: 55 endpoints son estacionarios, pero ninguno alcanza el umbral global. La mediana de la pérdida es aproximadamente 15,919, mientras que el mínimo global es cero. Hay muchas cuencas locales; por eso un gradiente pequeño no certifica la mejor solución. Son resultados con nuestras tasas e inicios, no una prueba de que Adam siempre resuelve una función o siempre falla en otra.
+
+\point
+\begin{enumerate}
+\item Primera columna numérica: estacionariedad, $\|\nabla f\|<10^{-6}$.
+\item Segunda columna: umbral global de valor, $f<10^{-8}$.
+\item Fila Rastrigin: contrasta 55/64 con 0/64 y menciona el mínimo cero.
+\end{enumerate}
+\key{``Global'' en la tabla es un criterio numérico de valor para estas funciones conocidas, no una demostración de exactitud matemática.}
+\textbf{Transición:} ``We also used a constructed sequence to examine Adam's memory.''
+
+\slide{11}{A constructed sequence exposes a limit of Adam's memory}{7:10--7:45; 35 s}
+\en
+This diagnostic supplies a repeating gradient sequence: one gradient of one hundred and one, followed by one hundred gradients of minus one. Parameters are projected onto the interval from minus one to one. The best fixed comparator is minus one. After three hundred thousand updates, Adam ends near point nine four five, while AMSGrad ends near minus point nine nine eight. Adam's scale memory can forget a large event; AMSGrad retains a historical maximum. The graph shows late average regret, not endpoint loss. This is a constructed example, not a universal convergence theorem.
+
+\es
+Este diagnóstico suministra una secuencia repetida: un gradiente de 101 seguido de cien gradientes de $-1$. Los parámetros se proyectan al intervalo $[-1,1]$. El mejor comparador fijo es $-1$. Después de 300.000 actualizaciones, Adam termina cerca de 0,945 y AMSGrad cerca de $-0.998$. La memoria de escala de Adam puede olvidar un evento grande; AMSGrad conserva un máximo histórico. El gráfico muestra arrepentimiento promedio tardío, no la pérdida del endpoint. Es un ejemplo construido, no un teorema universal de convergencia.
+
+\point
+\begin{enumerate}
+\item Derecha: presenta la secuencia y el mejor comparador fijo $x^*=-1$.
+\item Valores finales: compara las posiciones de ambos métodos.
+\item Gráfico: eje horizontal = actualizaciones; vertical = arrepentimiento promedio. Menor es mejor respecto al comparador definido.
+\end{enumerate}
+\key{\emph{Regret} compara pérdidas acumuladas con el mejor parámetro fijo retrospectivo. No es simplemente la distancia del último punto al óptimo. Es un diagnóstico histórico identificado como tal.}
+\textbf{Transición:} ``Next, we tested whether changing the learning rate improves Adam.''
+
+\slide{12}{The schedule conclusion changes when we control exposure}{7:45--8:45; 60 s}
+\en
+Our original cosine experiment improved median loss but produced extreme losses. We found a confound: the same initial rate did not give the same cumulative rate. Constant Adam had a sum of ten, while cosine had five point zero five. We therefore tested five arms, including equal-exposure cosine and independently tuned cosine. In the ill-conditioned case, nominal-rate cosine has a maximum loss above two hundred twenty-four. After exposure matching, the maximum is below four times ten to the minus six. A lower-exposure constant arm also has severe tails. Equal-exposure cosine improves sixty-one of sixty-four pairs per objective, but the adjusted p-value is about point zero seven eight. We do not claim significance at five percent. Equal exposure is not equal traveled distance.
+
+\es
+El experimento original con coseno mejoró la mediana, pero produjo pérdidas extremas. Encontramos una variable de confusión: la misma tasa inicial no daba la misma suma acumulada. Adam constante sumaba diez y el coseno 5,05. Probamos cinco variantes, incluyendo coseno con igual exposición y coseno ajustado independientemente. En el caso mal condicionado, el coseno con la tasa original tiene una pérdida máxima superior a 224. Tras igualar exposición, el máximo baja de $4\times10^{-6}$. El constante con menor exposición también tiene colas graves. El coseno con igual exposición mejora 61 de 64 pares por función, pero el valor p ajustado es 0,078. No afirmamos significancia al 5\%. Igual exposición no implica igual distancia recorrida.
+
+\point
+\begin{enumerate}
+\item Izquierda: exposición significa $\sum_t\alpha_t$, no distancia. Para igualar diez, iniciamos el coseno en $\alpha_0/0.505$.
+\item Tabla derecha: compara mediana y máximo. El menor valor es mejor; señala el cambio de 224,3 a $3.83\times10^{-6}$.
+\item Abajo: 61/64 es descriptivo; la inferencia usa ocho réplicas independientes por función y corrección de Holm sobre diez contrastes.
+\end{enumerate}
+\key{La conclusión cambió gracias al control: no podemos culpar únicamente a la forma del coseno por la cola original. El resultado se limita a los casos evaluados.}
+\textbf{Transición:} ``Another mechanism check asks where a modification enters Adam's state.''
+
+\slide{13}{AdamW shows why the location of a term matters}{8:45--9:20; 35 s}
+\en
+An L2 penalty and AdamW change different parts of Adam. With L2, we add a penalty term to the gradient, so it enters both moment estimates. AdamW instead applies parameter decay outside the adaptive normalization. Our zero-data-gradient probe makes the difference visible. AdamW follows the geometric shrinkage shown here, and we verify that closed form in C++. The same nominal coefficient therefore does not produce the same adaptive update. This experiment isolates a mechanism; it does not measure prediction accuracy or generalization.
+
+\es
+La penalización L2 y AdamW modifican partes diferentes de Adam. Con L2 añadimos un término al gradiente, por lo que entra en ambos momentos. AdamW aplica el decaimiento del parámetro fuera de la normalización adaptativa. El diagnóstico con gradiente de datos cero permite ver la diferencia. AdamW sigue la reducción geométrica indicada y verificamos esa expresión cerrada en C++. El mismo coeficiente nominal no produce la misma actualización adaptativa. Este experimento aísla un mecanismo; no mide precisión predictiva ni generalización.
+
+\point
+\begin{enumerate}
+\item Arriba a la izquierda: $g_t+\lambda\theta_{t-1}$ entra en la memoria de Adam.
+\item Abajo: AdamW resta un decaimiento separado sobre el parámetro anterior.
+\item Gráfico: eje horizontal = actualizaciones; vertical = primer parámetro. Sigue las trayectorias de Adam, Adam con L2 y AdamW.
+\end{enumerate}
+\key{En este diagnóstico $\alpha=0.01$ y $\lambda=0.1$, de modo que $1-\alpha\lambda=0.999$. Con gradiente de datos cero y momentos iniciales cero, AdamW cumple $\theta_t=0.999^t\theta_0$.}
+\textbf{Transición:} ``What have we learned from understanding and testing Adam?''
+
+\slide{14}{Knowing Adam means explaining, testing and revising claims}{9:20--10:00; 40 s}
+\en
+Our goal was to become experts in Adam. We can now explain its direction memory, scale memory and initialization correction, and connect those mechanisms to tested C++ code. Our revised study contains twenty-four thousand five hundred and twelve optimization runs and three hundred and thirty timing batches. These are workload counts, not independent samples. Most importantly, correcting the design and adding exposure controls changed our interpretation. The study still uses synthetic objectives and a finite search. We therefore present a reproducible controlled finding, not a new optimizer or a universal winner. Thank you. I am ready for your questions.
+
+\es
+Nuestro objetivo fue volvernos expertos en Adam. Ahora podemos explicar su memoria de dirección, su memoria de escala y la corrección de inicialización, y conectar esos mecanismos con código C++ probado. El estudio revisado contiene 24.512 ejecuciones de optimización y 330 lotes de medición de tiempo. Son conteos de trabajo, no muestras independientes. Lo más importante es que corregir el diseño y añadir controles de exposición cambió nuestra interpretación. Todavía usamos objetivos sintéticos y una búsqueda finita. Presentamos un hallazgo controlado y reproducible, no un optimizador nuevo ni un ganador universal. Gracias; estoy listo para sus preguntas.
+
+\point
+\begin{enumerate}
+\item Izquierda: resume las tres capacidades: explicar, experimentar y revisar afirmaciones.
+\item Derecha: menciona los conteos una sola vez y aclara su significado.
+\item Frase inferior: la conclusión debe sobrevivir una comparación adecuada. Cierra y pasa a preguntas; no añadas otro tema.
+\end{enumerate}
+\key{La contribución defendible es la investigación controlada y la corrección de una interpretación. No confundas comprender un algoritmo con demostrar novedad científica o superioridad universal.}
+
+\textbf{Si te bloqueas:} recuerda tres palabras por slide: problema, mecanismo, evidencia. Explica qué estás señalando y por qué importa. Puedes decir: ``Let me explain the main idea first.''
+
+\end{document}
