@@ -120,7 +120,7 @@ Ambas estimaciones comienzan en cero, lo cual reduce sus valores iniciales. La c
 \key{La corrección no garantiza convergencia. Su argumento de insesgamiento requiere supuestos sobre los momentos esperados de los gradientes.}
 \textbf{Transición:} ``Now we can put all the pieces together.''
 
-\slide{7}{Put the pieces together: one complete Adam update}{3:50--4:35; 45 s}
+\slide{7}{Put the pieces together: Adam pseudocode}{3:50--4:35; 45 s}
 \en
 Now we can put the pieces together into one complete Adam update. We initialize the moments at zero and choose the hyperparameters. First, we obtain the gradient at the current parameters. Second, we update the first moment to remember a smoothed direction. Third, we update the second moment to remember the squared-gradient scale. Fourth, we correct both initialization factors. Finally, we subtract the corrected direction divided by the estimated scale, multiplied by the learning rate. Epsilon prevents a zero denominator. We repeat until the stopping criterion or the update limit is reached. Adam combines remembered direction and scale into a separate step for each coordinate.
 
@@ -129,7 +129,7 @@ Ahora reunimos las piezas en una actualización completa de Adam. Inicializamos 
 
 \point
 \begin{enumerate}
-\item Recorre las líneas 1 a 5 con el puntero mientras explicas su función.
+\item Recorre el bucle del pseudocódigo: gradiente, dos memorias, correcciones y actualización.
 \item En la última ecuación: numerador = dirección; denominador = escala.
 \item Señala la frase inferior: dirección, escala y paso corregido.
 \end{enumerate}

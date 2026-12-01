@@ -139,17 +139,22 @@ m_1&=.4,&v_1&=.016,\\
 \end{frame}
 
 \tiempo{3:50--4:35}
-\begin{frame}{Put the pieces together: one complete Adam update}
-\small Initialize $m_0=v_0=0$; choose $\alpha_t>0$, $0\leq\beta_1,\beta_2<1$, $\epsilon>0$.
-\begin{align*}
-1.\quad g_t&=\nabla f(\theta_{t-1})\quad\text{or a supplied stochastic estimate},\\
-2.\quad m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,\\
-3.\quad v_t&=\beta_2v_{t-1}+(1-\beta_2)g_t^2,\\
-4.\quad\widehat m_t&=m_t/(1-\beta_1^t),\qquad\widehat v_t=v_t/(1-\beta_2^t),\\
-5.\quad\theta_t&=\theta_{t-1}-\alpha_t\frac{\widehat m_t}{\sqrt{\widehat v_t}+\epsilon}.
-\end{align*}
+\begin{frame}[fragile]{Put the pieces together: Adam pseudocode}
+\begin{lstlisting}[language={},mathescape=true,basicstyle=\ttfamily\footnotesize,morekeywords={Input,Initialize,while,do,return},keywordstyle=\color{teal}\bfseries]
+Input: $\theta_0$, gradient source, $\alpha_t$, $\beta_1$, $\beta_2$, $\epsilon$, update limit $T$
+Initialize: $\theta\leftarrow\theta_0$; $m\leftarrow0$; $v\leftarrow0$; $t\leftarrow0$
+while $t<T$ and stopping rule not met do
+    $t\leftarrow t+1$
+    $g\leftarrow\operatorname{gradient}(\theta)$     // exact or stochastic
+    $m\leftarrow\beta_1m+(1-\beta_1)g$         // direction memory
+    $v\leftarrow\beta_2v+(1-\beta_2)g^2$        // scale memory
+    $\widehat m\leftarrow m/(1-\beta_1^t)$
+    $\widehat v\leftarrow v/(1-\beta_2^t)$
+    $\theta\leftarrow\theta-\alpha_t\,\widehat m/(\sqrt{\widehat v}+\epsilon)$
+return $\theta$
+\end{lstlisting}
 \idea{Direction $\to$ scale $\to$ corrected, coordinate-wise step.}
-\small Repeat until the experiment's stopping rule or update budget is met.
+\small $\alpha_t>0$, $0\leq\beta_1,\beta_2<1$, $\epsilon>0$; vector operations are element-wise.
 \fuente{Formal definition: report, formal Adam definition. Increment the counter before correction; epsilon is outside the square root.}
 \note{Target: 45 seconds. We can now read the complete algorithm without treating any term as a black box. Obtain a gradient at the old parameters, update the two memories, correct their initialization factors, then combine direction and scale to move. The counter starts at one. Epsilon is outside the square root; moving it inside would define a different update. Every operation is coordinate-wise except the shared scalar factors. The optimizer does not decide whether a point is globally optimal. Obtaining gradients, stopping, projection and recording results are handled by the experiment driver.}
 \end{frame}
