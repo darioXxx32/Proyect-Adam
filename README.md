@@ -8,6 +8,7 @@ Repository: [darioXxx32/Proyect-Adam](https://github.com/darioXxx32/Proyect-Adam
 
 - [IEEE report — 15 pages](docs/final/report_final.pdf).
 - [Report LaTeX source](docs/final/report_final.tex).
+- [Overleaf manuscript workspace](https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb).
 - [Report source ZIP for Overleaf](docs/final/overleaf_final.zip): choose `report_final.tex`, compiler pdfLaTeX.
 - [English main presentation — 14 slides, ten-minute plan](documentacion/presentacion_10min.pdf).
 - [Complete presentation — 19 additional Q&A slides](documentacion/presentacion.pdf).

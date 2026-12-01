@@ -16,10 +16,11 @@
     "undefined_references":  false,
     "overfull_boxes":  false,
     "all_pages_rendered":  true,
-    "pdf_sha256":  "8e83a4096d4668f96ffead1744c36bf2c1189ffc9c48bfb50d97aa4c330ef869",
+    "pdf_sha256":  "f89f6b99d3382dc6a95d6fd54eb640d0450f4c17611cb12384e5eb02c48465c6",
     "github_repository":  "https://github.com/darioXxx32/Proyect-Adam",
     "build_script_publishes_remotely":  false,
     "overleaf_upload_performed":  false,
     "final_recording_provided":  false,
-    "github_link_in_abstract":  true
+    "github_link_in_abstract":  true,
+    "overleaf_manuscript_url":  "https://www.overleaf.com/project/6b0e20bceca5c157658fcadd/share#8451f1351ae12747b07c78e3b2df4c494c76cf5b3d1864bb"
 }
